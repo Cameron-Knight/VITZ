@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var wantAnalyzer = false
+    @Volatile private var wantMotion = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
         AudioFx.init(this)
         AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
         MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
+        Motion.onMotion = { side, fwd -> js("window.onMotion && onMotion($side,$fwd)") }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -61,6 +63,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (wantAnalyzer) AudioFx.startVisualizer()
+        if (wantMotion) Motion.start(this)
         MediaHub.push()
         js("window.onResumeApp && onResumeApp()")
     }
@@ -68,11 +71,13 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         AudioFx.stopVisualizer() // the EQ keeps running; only the analyzer pauses
+        Motion.stop()
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
-        Diag.log("mic_permission", "granted" to (r.firstOrNull() == PackageManager.PERMISSION_GRANTED))
+        Diag.log("permission_result", "request" to (if (rc == 2) "location" else "microphone"), "granted" to (r.firstOrNull() == PackageManager.PERMISSION_GRANTED))
         if (wantAnalyzer) AudioFx.startVisualizer()
+        if (wantMotion) { Motion.stop(); Motion.start(this) }
     }
 
     // A launcher never closes on Back: the UI goes back one screen instead.
@@ -155,6 +160,17 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun refresh() = ui.post { MediaHub.push() }
+
+        /** Car motion for the dolphin snow globe. Asks for location only if the unit has no G-sensor. */
+        @JavascriptInterface fun motion(on: Boolean) = ui.post {
+            wantMotion = on
+            if (!on) { Motion.stop(); return@post }
+            val sm = getSystemService(android.hardware.SensorManager::class.java)
+            val hasSensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null
+            if (!hasSensor && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 2)
+            } else Motion.start(this@MainActivity)
+        }
 
         /** Status snapshot and recent events for Setup → Diagnostics. */
         @JavascriptInterface fun diag(): String {

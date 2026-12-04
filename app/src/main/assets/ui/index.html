@@ -8,6 +8,7 @@
 </head>
 <body class="night">
 <div id="stage">
+  <canvas id="scene" width="1280" height="720" aria-hidden="true"></canvas>
 
   <button id="homeBtn" aria-label="Back">&#9664; BACK</button>
   <div id="status" class="ticker inv"><span id="statusText"></span></div>
@@ -57,10 +58,11 @@
 
   <div id="foot" class="ticker"><span id="footText"></span></div>
 
-  <div id="boot"><img id="bootImg" alt=""><div id="bootBar"></div></div>
+  <div id="boot"><img id="bootImg" alt=""><div id="bootDolphin"><div id="bootWelcome">WELCOME TO</div><img id="bootLogo" src="vitz_logo_day.png" alt="Vitz"></div><div id="bootBar"></div></div>
   <div id="toast"></div>
 </div>
 <script src="logic.js"></script>
+<script src="scene.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

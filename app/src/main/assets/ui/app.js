@@ -49,6 +49,7 @@
     vizMode: store.get('vizMode', 'BARS'),
     tiles: store.get('tiles', {}),
     returnAfter: store.get('returnAfter', true),
+    theme: store.get('theme', 'LCD'),
     apps: [],
     picking: null
   };
@@ -265,7 +266,7 @@
   const DIAG_LABELS = {
     eq: 'EQ ENGINE', analyzer: 'ANALYZER', analyzer_frames: 'ANALYZER FRAMES', mic_permission: 'MICROPHONE',
     track_access: 'TRACK INFO LINK', track_access_setting: 'TRACK INFO SETTING', media_source: 'PLAYING APP',
-    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN'
+    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN', motion_source: 'MOTION SOURCE', motion_samples: 'MOTION SAMPLES'
   };
   const BAD = /NONE|ERROR|DENIED|OFF|^NO$/;
   function renderDiag() {
@@ -287,6 +288,7 @@
     const t = (k) => (st.tiles[k] ? st.tiles[k].label.toUpperCase() : 'NOT SET');
     const access = N ? (N.hasMediaAccess() ? 'ON' : 'TAP TO ALLOW') : 'PREVIEW';
     const rows = [
+      ['theme', 'THEME', st.theme === 'DOLPHIN' ? 'DOLPHIN' : 'GREEN LCD'],
       ['night', 'NIGHT MODE', st.night],
       ['viz', 'ANALYZER STYLE', st.vizMode],
       ['tile:bt', 'BT AUDIO APP', t('bt')],
@@ -303,7 +305,8 @@
   $('#setupList').addEventListener('click', (e) => {
     const b = e.target.closest('.item'); if (!b) return;
     const k = b.dataset.k;
-    if (k === 'night') { const o = ['AUTO', 'ON', 'OFF']; st.night = o[(o.indexOf(st.night) + 1) % 3]; store.set('night', st.night); applyNight(); }
+    if (k === 'theme') { st.theme = st.theme === 'DOLPHIN' ? 'LCD' : 'DOLPHIN'; store.set('theme', st.theme); applyTheme(); }
+    else if (k === 'night') { const o = ['AUTO', 'ON', 'OFF']; st.night = o[(o.indexOf(st.night) + 1) % 3]; store.set('night', st.night); applyNight(); }
     else if (k === 'viz') setViz(VMODES[(VMODES.indexOf(st.vizMode) + 1) % VMODES.length]);
     else if (k.startsWith('tile:')) { st.picking = k.slice(5); show('apps'); return; }
     else if (k === 'ret') { st.returnAfter = !st.returnAfter; store.set('returnAfter', st.returnAfter); }
@@ -317,7 +320,28 @@
   function isNight() {
     return L.isNightAt(st.night, new Date().getHours());
   }
-  function applyNight() { document.body.classList.toggle('night', isNight()); updateStatus(); }
+  function applyNight() {
+    document.body.classList.toggle('night', isNight());
+    if (window.VitzScene) VitzScene.setNight(isNight());
+    updateStatus();
+  }
+
+  /* ---------- themes ---------- */
+  const BOX = { x0: 90, y0: 78, x1: 1190, y1: 470 }; // the snow globe's front opening, above the tile dock
+  const dolphin = () => st.theme === 'DOLPHIN';
+  function applyTheme() {
+    document.body.classList.toggle('dolphin', dolphin());
+    if (dolphin()) VitzScene.start($('#scene'), BOX); else VitzScene.stop();
+    if (N && N.motion) N.motion(dolphin());
+    remeasure();
+  }
+  window.onMotion = (side, fwd) => { if (dolphin()) VitzScene.motion(side, fwd); };
+  // tap the empty box to shake the globe by hand, handy when parked
+  $('#home').addEventListener('click', (e) => { if (dolphin() && !e.target.closest('.tile')) VitzScene.shake(); });
+  if (!N) { // browser preview: arrow keys stand in for turning, braking and accelerating
+    const keys = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, 3], ArrowDown: [0, -4] };
+    addEventListener('keydown', (e) => { const m = keys[e.key]; if (m) window.onMotion(m[0], m[1]); });
+  }
 
   /* ---------- toast ---------- */
   let toastT;
@@ -326,12 +350,15 @@
   /* ---------- boot splash ---------- */
   function boot() {
     const b = $('#boot');
+    $('#stage').classList.add('booting');
+    $('#bootLogo').src = isNight() ? 'vitz_logo_night.png' : 'vitz_logo_day.png';
+    if (dolphin()) setTimeout(() => VitzScene.shake(), 300); // the dolphins swirl up, then settle into the empty box
     $('#bootImg').src = isNight() ? 'boot_night.png' : 'boot_day.png';
     const bar = $('#bootBar'); bar.innerHTML = '<i></i>'.repeat(12);
     let n = 0;
     const iv = setInterval(() => {
       n++; [...bar.children].forEach((c, i) => c.classList.toggle('lit', i < n));
-      if (n >= 12) { clearInterval(iv); setTimeout(() => b.classList.add('gone'), 250); }
+      if (n >= 12) { clearInterval(iv); setTimeout(() => { b.classList.add('gone'); $('#stage').classList.remove('booting'); remeasure(); }, dolphin() ? 900 : 250); }
     }, 140);
   }
 
@@ -386,6 +413,7 @@
 
   window.onResumeApp = () => {
     applyNight(); loadApps();
+    if (N && N.motion) N.motion(dolphin());
     if (st.screen === 'setup') renderSetup();
     if (N && N.analyzer) N.analyzer(st.screen === 'now' || st.screen === 'viz');
   };
@@ -393,6 +421,7 @@
 
   /* ---------- start ---------- */
   loadApps();
+  applyTheme();
   applyNight();
   boot();
   if (!N) { // browser preview: fake a playing track

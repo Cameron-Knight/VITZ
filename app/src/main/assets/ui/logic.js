@@ -50,7 +50,28 @@
     return m ? +m[1] : 0;
   }
 
-  const api = { levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion };
+  /**
+   * Snow globe stir level. ax = sideways accel (m/s², right +), af = forward accel.
+   * Moves under NOISE are ignored; harder moves stir more; the globe settles at SETTLE per second.
+   */
+  const NOISE = 0.6, GAIN = 0.35, SETTLE = 0.12, CAP = 1.5;
+  function stirStep(e, ax, af, dt) {
+    const m = Math.hypot(ax, af);
+    const push = m > NOISE ? (m - NOISE) * GAIN * dt : 0;
+    return Math.min(CAP, Math.max(0, e + push - SETTLE * dt));
+  }
+
+  /**
+   * Box space to screen. u,v in 0..1 across the opening, z 0 (front) .. 1 (back wall).
+   * k sets depth: the back wall is 1/(1+k) the size of the front opening.
+   */
+  function project(u, v, z, box, vp, k) {
+    const s = 1 / (1 + k * z);
+    const fx = box.x0 + (box.x1 - box.x0) * u, fy = box.y0 + (box.y1 - box.y0) * v;
+    return { x: vp.x + (fx - vp.x) * s, y: vp.y + (fy - vp.y) * s, s };
+  }
+
+  const api = { levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VitzLogic = api;
 })(this);

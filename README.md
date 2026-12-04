@@ -14,6 +14,10 @@ The design is a green backlit LCD set in Press Start 2P, with scrolling tickers,
 | Apps | A list of every installed app |
 | Setup | Night mode (auto/on/off), analyzer style, which app opens for BT Audio / AUX / Phone, track info access, stock settings |
 
+**Themes** (Setup → Theme):
+- **Green LCD:** the original backlit LCD look.
+- **Dolphin:** a white theme built around an empty white box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and plastic toy dolphins swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS. Location permission is only requested in that case.
+
 On start, the launcher shows the Vitz LCD boot image with a loading bar.
 
 ## Build the APK

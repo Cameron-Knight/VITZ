@@ -71,3 +71,48 @@ test('webviewVersion reads the Chrome major version from the user agent', () => 
 test('webviewVersion returns 0 when the user agent has no Chrome version', () => {
   assert.equal(L.webviewVersion('Mozilla/5.0'), 0);
 });
+
+// ---- dolphin snow globe ----
+test('stirStep ignores tiny sensor noise so a parked car stays calm', () => {
+  assert.equal(L.stirStep(0, 0.3, 0.2, 0.1), 0);
+});
+
+test('stirStep stirs the globe when the car turns', () => {
+  assert.ok(L.stirStep(0, 3, 0, 0.1) > 0);
+});
+
+test('stirStep stirs harder for a harder turn', () => {
+  assert.ok(L.stirStep(0, 6, 0, 0.1) > L.stirStep(0, 2, 0, 0.1));
+});
+
+test('stirStep settles back to calm when the car drives straight', () => {
+  let e = 1;
+  for (let i = 0; i < 200; i++) e = L.stirStep(e, 0, 0, 0.1);
+  assert.equal(e, 0);
+});
+
+test('stirStep never goes above its cap however hard the car moves', () => {
+  let e = 0;
+  for (let i = 0; i < 100; i++) e = L.stirStep(e, 20, 20, 0.1);
+  assert.ok(e <= 1.5);
+});
+
+const BOX = { x0: 100, y0: 100, x1: 1100, y1: 600 };
+const VP = { x: 600, y: 350 };
+
+test('project puts depth 0 on the front opening of the box', () => {
+  const p = L.project(0, 0, 0, BOX, VP, 1.2);
+  assert.deepEqual([p.x, p.y, p.s], [100, 100, 1]);
+});
+
+test('project shrinks the back wall toward the vanishing point', () => {
+  const p = L.project(1, 1, 1, BOX, VP, 1.2);
+  assert.ok(Math.abs(p.s - 1 / 2.2) < 1e-9);
+  assert.ok(p.x < 1100 && p.x > 600);
+  assert.ok(p.y < 600 && p.y > 350);
+});
+
+test('project keeps the box center on the vanishing point line at every depth', () => {
+  const front = L.project(0.5, 0.5, 0, BOX, VP, 1.2), back = L.project(0.5, 0.5, 1, BOX, VP, 1.2);
+  assert.equal(back.x, VP.x + (front.x - VP.x) / 2.2);
+});

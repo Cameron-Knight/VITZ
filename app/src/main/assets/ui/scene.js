@@ -1,0 +1,217 @@
+/* Dolphin snow globe: an empty white box that fills with toy dolphins and glitter when the car moves. */
+(function (root) {
+  'use strict';
+  const L = root.VitzLogic;
+
+  const PAL = {
+    day: { facade: '#f4f7f9', back: '#ffffff', floor: '#e6edf1', ceil: '#f8fafb', left: '#edf2f5', right: '#f2f5f7', lip: '#ffffff', edge: 'rgba(52,86,108,0.10)', shade: '52,86,108' },
+    night: { facade: '#101a22', back: '#22313d', floor: '#1a2732', ceil: '#1e2c37', left: '#1c2a35', right: '#203039', lip: '#2a3a47', edge: 'rgba(190,225,245,0.10)', shade: '0,0,0' }
+  };
+  const TOYS = [
+    { c: '#8cc8ea', d: '#5aa6d3' }, { c: '#f2a6be', d: '#d97b99' }, { c: '#b9a6e6', d: '#8f78cf' },
+    { c: '#94dcc8', d: '#5fbea4' }, { c: '#fdfdfd', d: '#bcd3e2' }, { c: '#8cc8ea', d: '#5aa6d3' }
+  ];
+
+  let cv, ctx, W, H, box, k = 1.25, night = false, running = false, raf = 0;
+  let stir = 0, ax = 0, af = 0, motionAt = 0, cam = { x: 0, y: 0 };
+  let toys = [], glitter = [], last = 0, frameSkip = false;
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function reset() {
+    toys = TOYS.map((t, i) => ({
+      u: 0.14 + i * 0.145, v: 1.05, z: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i], vu: 0, vv: 0, vz: 0,
+      hu: 0.14 + i * 0.145, hv: [0.38, 0.55, 0.3, 0.5, 0.62, 0.42][i], hz: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i],
+      a: 0, va: 0, size: rnd(250, 300), flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28)
+    }));
+    glitter = [];
+    for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(180, 330) });
+  }
+
+  /* ---------- physics ---------- */
+  function step(dt) {
+    // fresh motion fades out if the source stops sending
+    if (Date.now() - motionAt > 600) { ax *= 0.9; af *= 0.9; }
+    stir = L.stirStep(stir, ax, af, dt);
+    const s = Math.min(1, stir);
+    // the camera leans with the turn so the box feels deep
+    cam.x += ((-ax * 9) - cam.x) * Math.min(1, dt * 2.5);
+    cam.y += ((af * 5) - cam.y) * Math.min(1, dt * 2.5);
+
+    const swirl = Math.sign(ax || 1) * s;
+    function move(p, buoy, drag, inertia) {
+      const du = p.u - 0.5, dv = p.v - 0.5;
+      // inertia: things in the globe lag behind the car; plus a slow swirl like a shaken snow globe
+      p.vu += (-ax * inertia + (-dv) * swirl * 0.6) * dt;
+      p.vz += (-af * inertia * 0.8) * dt;
+      p.vv += (du * swirl * 0.6) * dt;
+      // stirred: float toward the middle; calm: sink to the floor
+      const hv = p.hv !== undefined ? p.hv : 0.45;
+      p.vv += (s > 0.05 ? (hv - p.v) * buoy * s : 0) * dt + (1 - s) * 0.35 * dt;
+      if (p.hu !== undefined && s > 0.05) { p.vu += (p.hu - p.u) * 1.6 * s * dt; p.vz += (p.hz - p.z) * 1.2 * s * dt; }
+      const f = Math.pow(drag, dt);
+      p.vu *= f; p.vv *= f; p.vz *= f;
+      p.u += p.vu * dt; p.v += p.vv * dt; p.z += p.vz * dt;
+      if (p.u < 0.08) { p.u = 0.08; p.vu = Math.abs(p.vu) * 0.5; }
+      if (p.u > 0.92) { p.u = 0.92; p.vu = -Math.abs(p.vu) * 0.5; }
+      if (p.z < 0.05) { p.z = 0.05; p.vz = Math.abs(p.vz) * 0.5; }
+      if (p.z > 0.95) { p.z = 0.95; p.vz = -Math.abs(p.vz) * 0.5; }
+      if (p.v < 0.1) { p.v = 0.1; p.vv = Math.abs(p.vv) * 0.4; }
+      if (p.v > 1.05) { p.v = 1.05; p.vv = 0; }
+    }
+    toys.forEach((t) => {
+      move(t, 2.2, 0.35, 0.06);
+      // toys stay mostly level: nose tips toward where they're drifting, then rights itself
+      const want = Math.max(-0.45, Math.min(0.45, -t.vv * 1.2 * t.flip));
+      t.va += ((want - t.a) * 4) * dt;
+      t.va *= Math.pow(0.15, dt);
+      t.a += t.va * dt;
+      if (Math.abs(t.vu) > 0.05) t.face = t.vu > 0 ? 1 : -1;
+      t.flip += (t.face - t.flip) * Math.min(1, dt * 3);
+      t.phase += dt * (0.8 + s);
+    });
+    glitter.forEach((g) => { move(g, 3.5, 0.5, 0.16); g.tw += dt * 6; });
+  }
+
+  /* ---------- drawing ---------- */
+  function poly(pts, fill) {
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+  }
+  function drawBox(p) {
+    const vp = { x: (box.x0 + box.x1) / 2 + cam.x, y: (box.y0 + box.y1) / 2 - 20 + cam.y };
+    const P = (u, v, z) => L.project(u, v, z, box, vp, k);
+    const f00 = P(0, 0, 0), f10 = P(1, 0, 0), f11 = P(1, 1, 0), f01 = P(0, 1, 0);
+    const b00 = P(0, 0, 1), b10 = P(1, 0, 1), b11 = P(1, 1, 1), b01 = P(0, 1, 1);
+    ctx.fillStyle = p.facade; ctx.fillRect(0, 0, W, H);
+    poly([f00, f10, b10, b00], p.ceil);
+    poly([f01, f11, b11, b01], p.floor);
+    poly([f00, b00, b01, f01], p.left);
+    poly([f10, b10, b11, f11], p.right);
+    poly([b00, b10, b11, b01], p.back);
+    // soft corner shading so the white box reads as a real room
+    [[b00, b10], [b10, b11], [b11, b01], [b01, b00]].forEach(([a, b]) => {
+      ctx.strokeStyle = p.edge; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    });
+    [[f00, b00], [f10, b10], [f11, b11], [f01, b01]].forEach(([a, b]) => {
+      ctx.strokeStyle = p.edge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    });
+    const g = ctx.createLinearGradient(0, b01.y - 40, 0, b01.y + 8);
+    g.addColorStop(0, 'rgba(' + p.shade + ',0)'); g.addColorStop(1, 'rgba(' + p.shade + ',0.10)');
+    ctx.fillStyle = g; ctx.fillRect(b01.x, b01.y - 40, b11.x - b01.x, 48);
+    return P;
+  }
+  function drawLip(p) {
+    // the box's front edge: a thick white frame, like the billboard's
+    const t = 22;
+    ctx.fillStyle = p.lip;
+    ctx.fillRect(box.x0 - t, box.y0 - t, box.x1 - box.x0 + 2 * t, t);
+    ctx.fillRect(box.x0 - t, box.y1, box.x1 - box.x0 + 2 * t, t);
+    ctx.fillRect(box.x0 - t, box.y0, t, box.y1 - box.y0);
+    ctx.fillRect(box.x1, box.y0, t, box.y1 - box.y0);
+    const sh = ctx.createLinearGradient(0, box.y0, 0, box.y0 + 26);
+    sh.addColorStop(0, 'rgba(' + p.shade + ',0.16)'); sh.addColorStop(1, 'rgba(' + p.shade + ',0)');
+    ctx.fillStyle = sh; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, 26);
+    ctx.strokeStyle = p.edge; ctx.lineWidth = 2;
+    ctx.strokeRect(box.x0 - t, box.y0 - t, box.x1 - box.x0 + 2 * t, box.y1 - box.y0 + 2 * t);
+  }
+  function dolphinPath() {
+    ctx.beginPath();
+    ctx.moveTo(0.52, 0.03);
+    ctx.quadraticCurveTo(0.44, -0.01, 0.38, -0.02);
+    ctx.bezierCurveTo(0.34, -0.11, 0.26, -0.15, 0.14, -0.15);
+    ctx.bezierCurveTo(-0.04, -0.16, -0.22, -0.11, -0.38, -0.03);
+    ctx.lineTo(-0.47, 0.0);
+    ctx.quadraticCurveTo(-0.52, -0.08, -0.6, -0.14);
+    ctx.quadraticCurveTo(-0.55, -0.02, -0.56, 0.02);
+    ctx.quadraticCurveTo(-0.58, 0.1, -0.62, 0.14);
+    ctx.quadraticCurveTo(-0.53, 0.09, -0.46, 0.03);
+    ctx.bezierCurveTo(-0.3, 0.09, -0.06, 0.14, 0.14, 0.11);
+    ctx.bezierCurveTo(0.3, 0.09, 0.42, 0.07, 0.52, 0.03);
+    ctx.closePath();
+  }
+  function drawToy(t, P, alpha) {
+    const p = P(t.u, t.v, t.z);
+    const size = t.size * p.s;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(t.a + Math.sin(t.phase) * 0.08);
+    ctx.scale(size * t.flip, size);
+    // plastic body: lighter on top, darker belly
+    const g = ctx.createLinearGradient(0, -0.16, 0, 0.14);
+    g.addColorStop(0, t.col.c); g.addColorStop(1, t.col.d);
+    ctx.fillStyle = g;
+    dolphinPath(); ctx.fill();
+    // dorsal fin and flipper
+    ctx.beginPath(); ctx.moveTo(-0.01, -0.15); ctx.quadraticCurveTo(-0.06, -0.24, -0.15, -0.3); ctx.quadraticCurveTo(-0.13, -0.2, -0.17, -0.13); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = t.col.d;
+    ctx.beginPath(); ctx.moveTo(0.12, 0.08); ctx.quadraticCurveTo(0.06, 0.2, -0.02, 0.23); ctx.quadraticCurveTo(0.0, 0.14, -0.02, 0.09); ctx.closePath(); ctx.fill();
+    // glossy highlight streak along the back, like molded plastic
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 0.022; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0.3, -0.1); ctx.quadraticCurveTo(0.1, -0.14, -0.14, -0.1); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.ellipse(0.4, -0.03, 0.03, 0.012, -0.3, 0, 6.283); ctx.fill();
+    // eye with a tiny shine
+    ctx.fillStyle = '#16212b'; ctx.beginPath(); ctx.arc(0.3, -0.045, 0.017, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0.305, -0.05, 0.006, 0, 6.283); ctx.fill();
+    ctx.restore();
+    // a soft contact shadow on the floor when the toy is low
+    if (t.v > 0.8) {
+      const f = P(t.u, 1, t.z);
+      ctx.save(); ctx.globalAlpha = alpha * (t.v - 0.8) * 2.5 * 0.12;
+      ctx.fillStyle = '#34566c'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+  }
+  function drawGlitter(list, P, alpha) {
+    list.forEach((g) => {
+      const p = P(g.u, g.v, g.z);
+      const tw = 0.55 + 0.45 * Math.sin(g.tw);
+      ctx.globalAlpha = alpha * tw;
+      ctx.fillStyle = night ? 'hsl(' + g.hue + ',80%,85%)' : 'hsl(' + g.hue + ',70%,72%)';
+      const r = g.r * p.s * 1.6;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r * 0.6, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.6, p.y); ctx.closePath(); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+  function draw() {
+    const p = night ? PAL.night : PAL.day;
+    const P = drawBox(p);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.clip();
+    // toys fade in as the globe is stirred and fade away as they settle, leaving the empty white box
+    const show = Math.min(1, stir * 1.6);
+    const back = glitter.filter((g) => g.z >= 0.5), front = glitter.filter((g) => g.z < 0.5);
+    drawGlitter(back, P, Math.min(1, stir * 2));
+    if (show > 0.01) toys.slice().sort((a, b) => b.z - a.z).forEach((t) => drawToy(t, P, show));
+    drawGlitter(front, P, Math.min(1, stir * 2));
+    ctx.restore();
+    drawLip(p);
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    raf = requestAnimationFrame(loop);
+    frameSkip = !frameSkip;
+    if (frameSkip) return; // ~30 fps is plenty and spares the head unit's CPU
+    const dt = Math.min(0.1, (ts - (last || ts)) / 1000); last = ts;
+    step(dt); draw();
+  }
+
+  root.VitzScene = {
+    start(canvas, rect) {
+      cv = canvas; ctx = cv.getContext('2d'); W = cv.width; H = cv.height; box = rect;
+      if (!toys.length) reset();
+      if (!running) { running = true; last = 0; raf = requestAnimationFrame(loop); }
+    },
+    stop() { running = false; cancelAnimationFrame(raf); },
+    setNight(n) { night = n; },
+    /** ax: sideways accel m/s² (right +), af: forward accel m/s² */
+    motion(x, f) { ax = x; af = f; motionAt = Date.now(); },
+    /** a manual shake, for tapping the box while parked */
+    shake() { stir = Math.min(1.5, stir + 0.9); toys.forEach((t) => { t.vv -= rnd(0.6, 1.2); t.vu += rnd(-0.3, 0.3); t.va += rnd(-0.8, 0.8); }); glitter.forEach((g) => { g.vv -= rnd(0.5, 1.6); g.vu += rnd(-0.4, 0.4); }); },
+    get stir() { return stir; }
+  };
+})(this);
