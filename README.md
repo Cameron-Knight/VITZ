@@ -26,7 +26,7 @@ On start, the launcher shows the Vitz LCD boot image with a loading bar.
 
 Every build on `main` publishes the APK, and this link always points to the newest one:
 
-https://github.com/Cameron-Knight/VITZ-home-Screen/releases/latest/download/vitz-launcher.apk
+https://github.com/Cameron-Knight/VITZ/releases/latest/download/vitz-launcher.apk
 
 Open it in the head unit's browser while it's on WiFi (your phone's hotspot works).
 
