@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  const L = window.VitzLogic;
   const N = window.Vitz && window.Vitz.isNative ? window.Vitz : null; // null in a desktop browser preview
   const store = {
     get(k, d) { try { const v = localStorage.getItem('vitz.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -60,10 +61,7 @@
       { label: 'Bluetooth Phone', pkg: 'com.demo.btphone', cls: '' }, { label: 'Maps', pkg: 'com.demo.maps', cls: '' },
       { label: 'Music', pkg: 'com.demo.music', cls: '' }, { label: 'Radio', pkg: 'com.demo.radio', cls: '' },
       { label: 'Settings', pkg: 'com.demo.settings', cls: '' }, { label: 'Video', pkg: 'com.demo.video', cls: '' }];
-    const guess = { bt: /bt ?music|bluetooth ?music|a2dp|蓝牙音乐|^bluetooth$|^bt$/i, aux: /\baux|line ?in|av ?in/i, phone: /phone|dial|bt ?call|电话|^bluetooth$|^bt$/i };
-    Object.keys(guess).forEach((k) => {
-      if (!st.tiles[k]) { const a = st.apps.find((x) => guess[k].test(x.label)); if (a) st.tiles[k] = { pkg: a.pkg, cls: a.cls, label: a.label }; }
-    });
+    st.tiles = L.guessTiles(st.apps, st.tiles);
     store.set('tiles', st.tiles);
   }
   function launch(t, ret) {
@@ -73,7 +71,7 @@
   }
 
   /* ---------- screens ---------- */
-  const back = { now: 'home', eq: 'home', viz: 'home', apps: 'home', setup: 'home' };
+  const back = { now: 'home', eq: 'home', viz: 'home', apps: 'home', setup: 'home', diag: 'setup' };
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
     st.screen = id;
@@ -81,6 +79,7 @@
     if (N && N.analyzer) N.analyzer(id === 'now' || id === 'viz');
     if (id === 'apps') renderApps();
     if (id === 'setup') renderSetup();
+    if (id === 'diag') renderDiag();
     $('#foot').style.display = id === 'viz' ? 'none' : '';
     updateStatus();
   }
@@ -114,6 +113,7 @@
       const piece = txt + '    ';
       t.reps = Math.max(2, Math.ceil(2600 / Math.max(1, piece.length * 16)));
       span.textContent = piece.repeat(t.reps);
+      t.w = 0; // measured lazily once visible, not every frame
     };
     tickers.push(t);
     return t;
@@ -158,7 +158,7 @@
     });
   });
   renderPlay();
-  const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const fmt = L.fmtTime;
 
   /* ---------- spectrum grids ---------- */
   function grid(el, cols, rows) {
@@ -199,10 +199,10 @@
     BASS: [13, 12, 11, 9, 7, 7, 7, 7, 7, 6], VOCAL: [5, 6, 7, 9, 11, 11, 10, 8, 7, 6]
   };
   let lv = store.get('eq', PRESETS.ROCK.slice());
-  function presetName() { const k = Object.keys(PRESETS).find((p) => PRESETS[p].every((v, i) => v === lv[i])); return k || 'USER'; }
+  function presetName() { return L.presetName(lv, PRESETS); }
   function applyEq() {
     store.set('eq', lv);
-    if (N) N.setEq(JSON.stringify(lv.map((l) => (l - 7) * 2)));
+    if (N) N.setEq(JSON.stringify(lv.map(L.levelToDb)));
     renderEq(); updateStatus();
   }
   $('#presets').innerHTML = Object.keys(PRESETS).map((k) => `<button class="chip" data-p="${k}">${k}</button>`).join('');
@@ -225,7 +225,7 @@
     if (el && el.dataset && el.dataset.b !== undefined) {
       const b = +el.dataset.b, l = +el.dataset.l;
       if (lv[b] !== l) { lv[b] = l; applyEq(); }
-      const db = (l - 7) * 2; $('#eqRead').textContent = LB[b] + 'HZ ' + (db > 0 ? '+' : '') + db + 'DB';
+      const db = L.levelToDb(l); $('#eqRead').textContent = LB[b] + 'HZ ' + (db > 0 ? '+' : '') + db + 'DB';
     }
   }
   const eb = $('#eqBands');
@@ -261,6 +261,27 @@
   });
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  /* ---------- diagnostics ---------- */
+  const DIAG_LABELS = {
+    eq: 'EQ ENGINE', analyzer: 'ANALYZER', analyzer_frames: 'ANALYZER FRAMES', mic_permission: 'MICROPHONE',
+    track_access: 'TRACK INFO LINK', track_access_setting: 'TRACK INFO SETTING', media_source: 'PLAYING APP',
+    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN'
+  };
+  const BAD = /NONE|ERROR|DENIED|OFF|^NO$/;
+  function renderDiag() {
+    let d = { status: {}, events: [] };
+    if (N && N.diag) { try { d = JSON.parse(N.diag()); } catch (e) { d.events = [{ t: 0, event: 'diag_parse_failed' }]; } }
+    else d = { status: { eq: 'PREVIEW', analyzer: 'PREVIEW', screen: innerWidth + 'x' + innerHeight }, events: [{ t: 1200, event: 'app_started', android: 'preview' }] };
+    const rows = [['WEBVIEW', 'CHROME ' + (L.webviewVersion(navigator.userAgent) || '?')]]
+      .concat(Object.keys(d.status).map((k) => [DIAG_LABELS[k] || k.toUpperCase(), String(d.status[k])]));
+    const evs = d.events.slice(-30).reverse().map((e) => {
+      const rest = Object.keys(e).filter((k) => k !== 't' && k !== 'event').map((k) => k + '=' + e[k]).join(' ');
+      return '<div class="item ev"><span>' + (e.t / 1000).toFixed(1) + 's</span><span class="val">' + esc(e.event + ' ' + rest) + '</span></div>';
+    });
+    $('#diagList').innerHTML = rows.map((r) => '<div class="item' + (BAD.test(r[1]) ? ' bad' : '') + '"><span>' + esc(r[0]) + '</span><span class="val">' + esc(r[1]) + '</span></div>').join('')
+      + '<div class="item"><span>RECENT EVENTS</span><span class="val">NEWEST FIRST</span></div>' + evs.join('');
+  }
+
   /* ---------- setup ---------- */
   function renderSetup() {
     const t = (k) => (st.tiles[k] ? st.tiles[k].label.toUpperCase() : 'NOT SET');
@@ -273,6 +294,7 @@
       ['tile:phone', 'PHONE APP', t('phone')],
       ['ret', 'RETURN AFTER SOURCE SWITCH', st.returnAfter ? 'ON' : 'OFF'],
       ['access', 'TRACK INFO ACCESS', access],
+      ['diag', 'DIAGNOSTICS', '▸'],
       ['stock', 'STOCK SETTINGS', '▸'],
       ['about', 'EQ ENGINE', N ? N.eqMode() : 'PREVIEW']
     ];
@@ -287,14 +309,13 @@
     else if (k === 'ret') { st.returnAfter = !st.returnAfter; store.set('returnAfter', st.returnAfter); }
     else if (k === 'access') { if (N) N.openMediaAccess(); }
     else if (k === 'stock') { if (N) N.openSettings(); }
+    else if (k === 'diag') { show('diag'); return; }
     renderSetup();
   });
 
   /* ---------- night mode ---------- */
   function isNight() {
-    if (st.night === 'ON') return true;
-    if (st.night === 'OFF') return false;
-    const h = new Date().getHours(); return h >= 18 || h < 7;
+    return L.isNightAt(st.night, new Date().getHours());
   }
   function applyNight() { document.body.classList.toggle('night', isNight()); updateStatus(); }
 
@@ -319,12 +340,17 @@
   const segs = [...seg.children];
 
   /* ---------- main loop ---------- */
-  let t = 0, lastSec = -1;
+  let t = 0, lastSec = -1, odd = false;
+  const remeasure = () => tickers.forEach((k) => { k.w = 0; });
+  addEventListener('resize', remeasure);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(remeasure);
   function frame() {
     t += 0.05;
     if (!reduce) tickers.forEach((k) => {
       if (k.el.offsetParent === null) return;
-      const w = k.span.scrollWidth / (k.reps || 2);
+      if (!k.w) k.w = k.span.scrollWidth / (k.reps || 2);
+      const w = k.w;
+      if (!w) return;
       k.x -= k.speed;
       if (k.x <= -w) k.x += w;
       if (k.x > 0) k.x -= w;
@@ -336,8 +362,10 @@
       lev = []; const amp = st.media.playing ? 7 : 2;
       for (let i = 0; i < 24; i++) lev.push(1 + Math.abs(Math.sin(t + i * 0.45) * Math.cos(t * 0.37 + i * 0.2)) * amp);
     }
-    if (st.screen === 'now') paintGrid(nowGrid, lev, 10, true, false);
-    if (st.screen === 'viz') paintGrid(vizGrid, lev, 16, st.vizMode === 'PEAK', st.vizMode === 'MIRROR');
+    // grids repaint at ~30 fps; the tickers above stay at full frame rate so text scrolls smoothly
+    odd = !odd;
+    if (odd && st.screen === 'now') paintGrid(nowGrid, lev, 10, true, false);
+    if (odd && st.screen === 'viz') paintGrid(vizGrid, lev, 16, st.vizMode === 'PEAK', st.vizMode === 'MIRROR');
     // progress
     if (st.screen === 'now') {
       const m = st.media; const pos = m.position + (m.playing ? Date.now() - st.mediaAt : 0);
@@ -351,6 +379,7 @@
       lastSec = sec;
       if (sec === 0) { applyNight(); }
       if (st.screen === 'viz') $('#vizClock').textContent = clock();
+      if (st.screen === 'diag' && sec % 2 === 0) renderDiag();
     }
     requestAnimationFrame(frame);
   }

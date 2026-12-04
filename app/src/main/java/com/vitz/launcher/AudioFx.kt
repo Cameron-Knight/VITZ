@@ -5,10 +5,7 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Visualizer
 import android.util.Log
-import kotlin.math.hypot
 import kotlin.math.log10
-import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -21,8 +18,6 @@ object AudioFx {
     private const val TAG = "VitzFx"
     val CENTERS = floatArrayOf(31f, 63f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
     private val CUTOFFS = floatArrayOf(44f, 88f, 177f, 354f, 707f, 1414f, 2828f, 5657f, 11314f, 20000f)
-    private const val BARS = 24
-    private const val ROWS = 10
 
     var mode = "NONE"; private set
     var onSpectrum: ((String) -> Unit)? = null
@@ -42,17 +37,22 @@ object AudioFx {
             ).setPreferredFrameDuration(10f).build()
             dp = DynamicsProcessing(Int.MAX_VALUE, 0, cfg).also { it.enabled = true }
             mode = "DSP 10 BAND"
+            Diag.log("eq_attached", "engine" to "DynamicsProcessing", "bands" to 10)
         } catch (e: Throwable) {
             Log.w(TAG, "DynamicsProcessing unavailable, trying Equalizer", e)
+            Diag.log("eq_fallback", "engine" to "DynamicsProcessing", "error" to e.javaClass.simpleName + ": " + e.message)
             dp = null
             try {
                 eq = Equalizer(Int.MAX_VALUE, 0).also { it.enabled = true }
                 mode = "EQ ${eq!!.numberOfBands} BAND"
+                Diag.log("eq_attached", "engine" to "Equalizer", "bands" to eq!!.numberOfBands)
             } catch (e2: Throwable) {
                 Log.w(TAG, "No global EQ on this unit", e2)
                 mode = "NONE"
+                Diag.log("eq_failed", "error" to e2.javaClass.simpleName + ": " + e2.message)
             }
         }
+        Diag.set("eq", mode)
         setEq(last)
     }
 
@@ -71,7 +71,7 @@ object AudioFx {
                     b.isEnabled = true
                     d.setPreEqBandByChannelIndex(ch, i, b)
                 }
-            } catch (e: Throwable) { Log.w(TAG, "setEq dp", e) }
+            } catch (e: Throwable) { Log.w(TAG, "setEq dp", e); Diag.log("eq_set_failed", "error" to e.message) }
         }
         eq?.let { e ->
             try {
@@ -101,37 +101,31 @@ object AudioFx {
             }, Visualizer.getMaxCaptureRate(), false, true)
             v.enabled = true
             viz = v
+            Diag.set("analyzer", "RUNNING")
+            Diag.log("analyzer_started", "capture_size" to v.captureSize, "rate_mhz" to v.samplingRate)
         } catch (e: Throwable) {
             Log.w(TAG, "Visualizer unavailable (needs microphone permission)", e)
             viz = null
+            Diag.set("analyzer", "ERROR")
+            Diag.log("analyzer_failed", "error" to e.javaClass.simpleName + ": " + e.message)
         }
     }
 
     fun stopVisualizer() {
+        if (viz != null) Diag.set("analyzer", "PAUSED")
         try { viz?.enabled = false; viz?.release() } catch (_: Throwable) {}
         viz = null
     }
 
+    private var frames = 0L
+    private var lastStatus = 0L
+
     private fun send(fft: ByteArray, samplingMilliHz: Int) {
+        frames++
         val now = System.currentTimeMillis()
+        if (now - lastStatus > 2000) { lastStatus = now; Diag.set("analyzer_frames", frames) }
         if (now - lastSent < 33) return
         lastSent = now
-        val n = fft.size / 2
-        val nyq = samplingMilliHz / 2000f
-        val sb = StringBuilder("[")
-        for (i in 0 until BARS) {
-            val lo = 40f * (16000f / 40f).pow(i / BARS.toFloat())
-            val hi = 40f * (16000f / 40f).pow((i + 1) / BARS.toFloat())
-            val k0 = max(1, (lo / nyq * n).toInt())
-            val k1 = max(k0, (hi / nyq * n).toInt()).coerceAtMost(n - 1)
-            var m = 0f
-            for (k in k0..k1) m = max(m, hypot(fft[2 * k].toFloat(), fft[2 * k + 1].toFloat()))
-            val db = 20 * log10(m + 1f)
-            val level = ((db - 6f) / 36f * ROWS).roundToInt().coerceIn(0, ROWS)
-            if (i > 0) sb.append(',')
-            sb.append(level)
-        }
-        sb.append(']')
-        onSpectrum?.invoke(sb.toString())
+        onSpectrum?.invoke(SpectrumBins.levels(fft, samplingMilliHz).joinToString(",", "[", "]"))
     }
 }

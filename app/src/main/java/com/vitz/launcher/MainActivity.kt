@@ -35,6 +35,7 @@ class MainActivity : Activity() {
         setContentView(web)
         web.loadUrl("file:///android_asset/ui/index.html")
 
+        Diag.log("app_started", "android" to android.os.Build.VERSION.RELEASE, "model" to android.os.Build.MODEL)
         AudioFx.init(this)
         AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
         MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        Diag.log("mic_permission", "granted" to (r.firstOrNull() == PackageManager.PERMISSION_GRANTED))
         if (wantAnalyzer) AudioFx.startVisualizer()
     }
 
@@ -153,5 +155,16 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun refresh() = ui.post { MediaHub.push() }
+
+        /** Status snapshot and recent events for Setup → Diagnostics. */
+        @JavascriptInterface fun diag(): String {
+            Diag.set("mic_permission", if (hasMic()) "GRANTED" else "DENIED")
+            Diag.set("track_access_setting", if (hasMediaAccess()) "ON" else "OFF")
+            val dm = resources.displayMetrics
+            Diag.set("screen", "${dm.widthPixels}x${dm.heightPixels} @${dm.density}")
+            return "{\"status\":" + Diag.statusJson() + ",\"events\":" + Diag.eventsJson() + "}"
+        }
+
+        @JavascriptInterface fun logUi(event: String, detail: String) { Diag.log("ui_" + event.take(40), "detail" to detail.take(200)) }
     }
 }

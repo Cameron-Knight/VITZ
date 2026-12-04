@@ -44,6 +44,14 @@ Open it in the head unit's browser while it's on WiFi (your phone's hotspot work
 
 `boot-logos/` holds the 1280×720 day and night images. In Settings → Factory (the password is often 8888, 1234, 3368 or 126), find the logo option, choose a custom logo, and pick the PNG from USB.
 
+## If something doesn't work
+
+Open **Setup → Diagnostics**. It shows live status for the EQ engine, analyzer, microphone permission, track info, the playing app and the WebView version, plus the last 30 events. Anything shown in reverse video is a problem. Send a photo of this screen when reporting a bug.
+
+## Tests
+
+`node --test tests/*.test.js` covers the UI logic. `gradle testDebugUnitTest` covers the spectrum math and the diagnostics log. Both run on every push, and a release is only published when they pass.
+
 ## Known limits
 
 - **AUX:** many of these units route AUX through the hardware audio chip rather than Android. If yours does, the analyzer stays on its idle animation while AUX plays, and the Vitz EQ won't change AUX sound. The unit's own EQ under Settings → Sound still does.

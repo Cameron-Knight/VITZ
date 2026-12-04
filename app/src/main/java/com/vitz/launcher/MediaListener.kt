@@ -37,7 +37,12 @@ object MediaHub {
             msm.addOnActiveSessionsChangedListener({ pick(it) }, cn, main)
             pick(msm.getActiveSessions(cn))
             attached = true
-        } catch (_: SecurityException) { }
+            Diag.set("track_access", "ON")
+            Diag.log("media_listener_attached")
+        } catch (e: SecurityException) {
+            Diag.set("track_access", "DENIED")
+            Diag.log("media_listener_denied", "error" to e.message)
+        }
     }
 
     private fun pick(list: List<MediaController>?) {
@@ -45,6 +50,8 @@ object MediaHub {
         if (c?.sessionToken == controller?.sessionToken) { push(); return }
         controller?.unregisterCallback(cb)
         controller = c
+        Diag.set("media_source", c?.packageName ?: "NONE")
+        Diag.log("media_source_changed", "source" to (c?.packageName ?: "none"), "sessions" to (list?.size ?: 0))
         c?.registerCallback(cb, main)
         push()
     }
@@ -61,6 +68,7 @@ object MediaHub {
             .put("position", livePosition(s))
             .put("playing", s?.state == PlaybackState.STATE_PLAYING)
             .put("source", c?.packageName ?: "")
+        Diag.set("media_has_title", if (o.getString("title").isEmpty()) "NO" else "YES")
         onChange?.invoke(o.toString())
     }
 
