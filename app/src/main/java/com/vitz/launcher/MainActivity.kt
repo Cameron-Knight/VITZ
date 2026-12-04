@@ -1,0 +1,145 @@
+package com.vitz.launcher
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private val ui = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        hideBars()
+        web = WebView(this)
+        web.setBackgroundColor(Color.rgb(31, 58, 18))
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.settings.allowFileAccess = true
+        web.isVerticalScrollBarEnabled = false
+        web.addJavascriptInterface(Bridge(), "Vitz")
+        setContentView(web)
+        web.loadUrl("file:///android_asset/ui/index.html")
+
+        AudioFx.init(this)
+        AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
+        MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+        }
+    }
+
+    private fun hideBars() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideBars()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AudioFx.startVisualizer()
+        MediaHub.push()
+        js("window.onResumeApp && onResumeApp()")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AudioFx.stopVisualizer() // the EQ keeps running; only the analyzer pauses
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        AudioFx.startVisualizer()
+    }
+
+    // A launcher never closes on Back: the UI goes back one screen instead.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { js("window.goBack && goBack()") }
+
+    // Pressing Home while already home also returns to the home tiles.
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        js("window.goHome && goHome()")
+    }
+
+    fun js(code: String) = ui.post { web.evaluateJavascript(code, null) }
+
+    inner class Bridge {
+        @JavascriptInterface fun media(cmd: String) = ui.post { MediaHub.command(cmd) }
+
+        @JavascriptInterface fun setEq(levelsJson: String) {
+            val a = JSONArray(levelsJson)
+            AudioFx.setEq(FloatArray(a.length()) { a.getDouble(it).toFloat() })
+        }
+
+        @JavascriptInterface fun eqMode(): String = AudioFx.mode
+
+        @JavascriptInterface fun apps(): String {
+            val pm = packageManager
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val out = JSONArray()
+            pm.queryIntentActivities(i, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .sortedBy { it.loadLabel(pm).toString().lowercase() }
+                .forEach {
+                    out.put(JSONObject()
+                        .put("label", it.loadLabel(pm).toString())
+                        .put("pkg", it.activityInfo.packageName)
+                        .put("cls", it.activityInfo.name))
+                }
+            return out.toString()
+        }
+
+        @JavascriptInterface fun launch(pkg: String, cls: String, returnAfterMs: Int) = ui.post {
+            try {
+                val i = if (cls.isNotEmpty()) Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, cls))
+                        else packageManager.getLaunchIntentForPackage(pkg)
+                i?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (i != null) startActivity(i)
+                if (returnAfterMs > 0) ui.postDelayed({
+                    startActivity(Intent(this@MainActivity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+                }, returnAfterMs.toLong())
+            } catch (e: Exception) { js("window.toast && toast('CANNOT OPEN APP')") }
+        }
+
+        @JavascriptInterface fun openSettings() = ui.post {
+            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        @JavascriptInterface fun hasMediaAccess(): Boolean {
+            val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+            return s.contains(packageName)
+        }
+
+        @JavascriptInterface fun openMediaAccess() = ui.post {
+            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        @JavascriptInterface fun hasMic(): Boolean =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        @JavascriptInterface fun isNative(): Boolean = true
+    }
+}

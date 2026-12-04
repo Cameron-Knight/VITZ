@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, height=720, initial-scale=1, user-scalable=no">
+<title>Vitz</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="night">
+<div id="stage">
+
+  <div id="status" class="ticker inv"><span id="statusText"></span></div>
+
+  <section id="home" class="screen on">
+    <div id="tiles"></div>
+  </section>
+
+  <section id="now" class="screen">
+    <div class="ticker big" id="nowTitle"><span></span></div>
+    <div class="ticker mid rev" id="nowArtist"><span></span></div>
+    <div id="nowSpec" class="spec"></div>
+    <div id="nowBar" class="segbar"></div>
+    <div class="row times"><span id="tPos">0:00</span><span id="nowSource">BT AUDIO</span><span id="tDur">0:00</span></div>
+    <div class="row ctrls">
+      <button class="pbtn" data-cmd="prev" aria-label="Previous track"></button>
+      <button class="pbtn" data-cmd="toggle" id="playBtn" aria-label="Play or pause"></button>
+      <button class="pbtn" data-cmd="next" aria-label="Next track"></button>
+    </div>
+  </section>
+
+  <section id="eq" class="screen">
+    <div class="row head"><span id="eqMode">EQ</span><span id="eqRead">DRAG A BAND</span></div>
+    <div id="presets" class="row chips"></div>
+    <div id="eqBands"></div>
+  </section>
+
+  <section id="viz" class="screen">
+    <div id="vizSpec" class="spec"></div>
+    <div id="vizClock"></div>
+  </section>
+
+  <section id="apps" class="screen">
+    <div class="row head"><span id="appsHead">ALL APPS</span><span>TAP TO OPEN</span></div>
+    <div id="appList" class="list"></div>
+  </section>
+
+  <section id="setup" class="screen">
+    <div class="row head"><span>SETUP</span><span>VITZ OS 1.0</span></div>
+    <div id="setupList" class="list"></div>
+  </section>
+
+  <div id="foot" class="ticker"><span id="footText"></span></div>
+
+  <div id="boot"><img id="bootImg" alt=""><div id="bootBar"></div></div>
+  <div id="toast"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+package com.vitz.launcher
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.NotificationListenerService
+import org.json.JSONObject
+
+/** Exists only so Android lets the launcher read now-playing info from other apps. */
+class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() { MediaHub.attach(this) }
+}
+
+object MediaHub {
+    var onChange: ((String) -> Unit)? = null
+    private var controller: MediaController? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    private val cb = object : MediaController.Callback() {
+        override fun onMetadataChanged(m: MediaMetadata?) = push()
+        override fun onPlaybackStateChanged(s: PlaybackState?) = push()
+        override fun onSessionDestroyed() { controller = null; push() }
+    }
+
+    fun attach(ctx: Context) {
+        try {
+            val msm = ctx.getSystemService(MediaSessionManager::class.java)
+            val cn = ComponentName(ctx, MediaListener::class.java)
+            msm.addOnActiveSessionsChangedListener({ pick(it) }, cn, main)
+            pick(msm.getActiveSessions(cn))
+        } catch (_: SecurityException) { }
+    }
+
+    private fun pick(list: List<MediaController>?) {
+        val c = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        if (c?.sessionToken == controller?.sessionToken) { push(); return }
+        controller?.unregisterCallback(cb)
+        controller = c
+        c?.registerCallback(cb, main)
+        push()
+    }
+
+    fun push() {
+        val c = controller
+        val m = c?.metadata
+        val s = c?.playbackState
+        val o = JSONObject()
+            .put("title", m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "")
+            .put("artist", m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+            .put("album", m?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
+            .put("duration", m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L)
+            .put("position", s?.position ?: 0L)
+            .put("playing", s?.state == PlaybackState.STATE_PLAYING)
+            .put("source", c?.packageName ?: "")
+        onChange?.invoke(o.toString())
+    }
+
+    fun command(cmd: String) {
+        val t = controller?.transportControls ?: return
+        when (cmd) {
+            "play" -> t.play()
+            "pause" -> t.pause()
+            "toggle" -> if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) t.pause() else t.play()
+            "next" -> t.skipToNext()
+            "prev" -> t.skipToPrevious()
+        }
+    }
+}
