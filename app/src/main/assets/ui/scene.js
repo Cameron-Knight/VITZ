@@ -4,17 +4,19 @@
   const L = root.VitzLogic;
 
   const PAL = {
-    day: { facade: '#f4f7f9', back: '#ffffff', floor: '#e6edf1', ceil: '#f8fafb', left: '#edf2f5', right: '#f2f5f7', lip: '#ffffff', edge: 'rgba(52,86,108,0.10)', shade: '52,86,108' },
-    night: { facade: '#101a22', back: '#22313d', floor: '#1a2732', ceil: '#1e2c37', left: '#1c2a35', right: '#203039', lip: '#2a3a47', edge: 'rgba(190,225,245,0.10)', shade: '0,0,0' }
+    // matched to the green LCD: same backlight green, the box a few shades lighter so it reads as a recess
+    day: { facade: '#9fcf6a', back: '#c6e69f', floor: '#a9d47a', ceil: '#bbe08f', left: '#b1d983', right: '#b7dd89', lip: '#cdeaa8', edge: 'rgba(29,48,8,0.16)', shade: '29,48,8', seam: '#1d3008' },
+    night: { facade: '#1f3a12', back: '#2f5521', floor: '#264a1a', ceil: '#2b4f1e', left: '#284c1c', right: '#2c501f', lip: '#36612a', edge: 'rgba(168,240,122,0.14)', shade: '0,0,0', seam: '#a8f07a' }
   };
+  // green-family plastic toys so they sit with the LCD instead of fighting it
   const TOYS = [
-    { c: '#8cc8ea', d: '#5aa6d3' }, { c: '#f2a6be', d: '#d97b99' }, { c: '#b9a6e6', d: '#8f78cf' },
-    { c: '#94dcc8', d: '#5fbea4' }, { c: '#fdfdfd', d: '#bcd3e2' }, { c: '#8cc8ea', d: '#5aa6d3' }
+    { c: '#c2f29a', d: '#7fc455' }, { c: '#aef0d6', d: '#62c39d' }, { c: '#fbfff4', d: '#c3d9b4' },
+    { c: '#e6f7a4', d: '#b0cf63' }, { c: '#93deb8', d: '#4fae80' }, { c: '#d6f5c4', d: '#8fc777' }
   ];
 
   let cv, ctx, W, H, box, k = 1.25, night = false, running = false, raf = 0;
   let stir = 0, ax = 0, af = 0, motionAt = 0, cam = { x: 0, y: 0 };
-  let toys = [], glitter = [], last = 0, frameSkip = false;
+  let toys = [], glitter = [], last = 0, frameSkip = false, gl3d = null, scale = 1;
 
   const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -22,10 +24,10 @@
     toys = TOYS.map((t, i) => ({
       u: 0.14 + i * 0.145, v: 1.05, z: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i], vu: 0, vv: 0, vz: 0,
       hu: 0.14 + i * 0.145, hv: [0.38, 0.55, 0.3, 0.5, 0.62, 0.42][i], hz: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i],
-      a: 0, va: 0, size: rnd(250, 300), flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28)
+      a: 0, va: 0, size: rnd(250, 300) * scale, flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28)
     }));
     glitter = [];
-    for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(180, 330) });
+    for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(60, 170) });
   }
 
   /* ---------- physics ---------- */
@@ -157,11 +159,14 @@
     ctx.fillStyle = '#16212b'; ctx.beginPath(); ctx.arc(0.3, -0.045, 0.017, 0, 6.283); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0.305, -0.05, 0.006, 0, 6.283); ctx.fill();
     ctx.restore();
+  }
+  function drawShadow(t, P, alpha) {
+    const size = t.size * P(t.u, t.v, t.z).s;
     // a soft contact shadow on the floor when the toy is low
     if (t.v > 0.8) {
       const f = P(t.u, 1, t.z);
       ctx.save(); ctx.globalAlpha = alpha * (t.v - 0.8) * 2.5 * 0.12;
-      ctx.fillStyle = '#34566c'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = night ? '#000' : '#1d3008'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
       ctx.restore();
     }
   }
@@ -170,7 +175,7 @@
       const p = P(g.u, g.v, g.z);
       const tw = 0.55 + 0.45 * Math.sin(g.tw);
       ctx.globalAlpha = alpha * tw;
-      ctx.fillStyle = night ? 'hsl(' + g.hue + ',80%,85%)' : 'hsl(' + g.hue + ',70%,72%)';
+      ctx.fillStyle = night ? 'hsl(' + g.hue + ',80%,80%)' : (g.hue > 150 ? '#ffffff' : 'hsl(' + g.hue + ',55%,32%)');
       const r = g.r * p.s * 1.6;
       ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r * 0.6, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.6, p.y); ctx.closePath(); ctx.fill();
     });
@@ -185,10 +190,15 @@
     const show = Math.min(1, stir * 1.6);
     const back = glitter.filter((g) => g.z >= 0.5), front = glitter.filter((g) => g.z < 0.5);
     drawGlitter(back, P, Math.min(1, stir * 2));
-    if (show > 0.01) toys.slice().sort((a, b) => b.z - a.z).forEach((t) => drawToy(t, P, show));
+    const sorted = toys.slice().sort((a, b) => b.z - a.z);
+    if (show > 0.01) sorted.forEach((t) => drawShadow(t, P, show));
+    if (gl3d) gl3d.draw(sorted, P, box, show, night);
+    else if (show > 0.01) sorted.forEach((t) => drawToy(t, P, show));
     drawGlitter(front, P, Math.min(1, stir * 2));
     ctx.restore();
     drawLip(p);
+    // the seam between the two DIN halves, across the full width just above the box
+    ctx.fillStyle = p.seam; ctx.fillRect(0, box.y0 - 22 - 18, W, 4);
   }
 
   function loop(ts) {
@@ -201,12 +211,15 @@
   }
 
   root.VitzScene = {
-    start(canvas, rect) {
+    start(canvas, rect, canvas3d) {
       cv = canvas; ctx = cv.getContext('2d'); W = cv.width; H = cv.height; box = rect;
+      scale = (box.y1 - box.y0) / 392; // toys were sized for a 392px-tall box
+      if (canvas3d && !gl3d && root.VitzDolphin3D && root.VitzDolphin3D.init(canvas3d)) gl3d = root.VitzDolphin3D;
       if (!toys.length) reset();
       if (!running) { running = true; last = 0; raf = requestAnimationFrame(loop); }
     },
-    stop() { running = false; cancelAnimationFrame(raf); },
+    stop() { running = false; cancelAnimationFrame(raf); if (gl3d) gl3d.clear(); },
+    get is3d() { return !!gl3d; },
     setNight(n) { night = n; },
     /** ax: sideways accel m/s² (right +), af: forward accel m/s² */
     motion(x, f) { ax = x; af = f; motionAt = Date.now(); },

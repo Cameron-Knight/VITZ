@@ -16,7 +16,7 @@ The design is a green backlit LCD set in Press Start 2P, with scrolling tickers,
 
 **Themes** (Setup → Theme):
 - **Green LCD:** the original backlit LCD look.
-- **Dolphin:** a white theme built around an empty white box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and plastic toy dolphins swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS. Location permission is only requested in that case.
+- **Dolphin:** a double-DIN layout on the same green LCD. The controls fill the top half. The bottom half is an empty box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and glossy plastic toy dolphins (real 3D, drawn with WebGL) swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS; location permission is only requested in that case. If the WebView can't do WebGL, the dolphins are drawn in 2D instead.
 
 On start, the launcher shows the Vitz LCD boot image with a loading bar.
 
@@ -61,3 +61,8 @@ Open **Setup → Diagnostics**. It shows live status for the EQ engine, analyzer
 - **AUX:** many of these units route AUX through the hardware audio chip rather than Android. If yours does, the analyzer stays on its idle animation while AUX plays, and the Vitz EQ won't change AUX sound. The unit's own EQ under Settings → Sound still does.
 - **BT audio track info:** this depends on the stock Bluetooth music app publishing it. If titles don't appear, the bar shows the source name instead.
 - Don't flash firmware to get any of this working. Everything here is an ordinary app that you can uninstall.
+
+## Credits
+
+- Dolphin model: ["Cute Dolphin"](https://sketchfab.com/3d-models/cute-dolphin-f4b7a8a4360247189842fa1c4406c96a) by MMSMAR, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: centered, scaled, and packed into `dolphin_model.js`; recolored in the app.
+- Fonts: Press Start 2P and DotGothic16, SIL Open Font License.

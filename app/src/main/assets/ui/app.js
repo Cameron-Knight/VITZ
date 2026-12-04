@@ -266,13 +266,15 @@
   const DIAG_LABELS = {
     eq: 'EQ ENGINE', analyzer: 'ANALYZER', analyzer_frames: 'ANALYZER FRAMES', mic_permission: 'MICROPHONE',
     track_access: 'TRACK INFO LINK', track_access_setting: 'TRACK INFO SETTING', media_source: 'PLAYING APP',
-    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN', motion_source: 'MOTION SOURCE', motion_samples: 'MOTION SAMPLES'
+    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN', motion_source: 'MOTION SOURCE', motion_samples: 'MOTION SAMPLES', dolphins: 'DOLPHINS', credit: 'DOLPHIN MODEL'
   };
   const BAD = /NONE|ERROR|DENIED|OFF|^NO$/;
   function renderDiag() {
     let d = { status: {}, events: [] };
     if (N && N.diag) { try { d = JSON.parse(N.diag()); } catch (e) { d.events = [{ t: 0, event: 'diag_parse_failed' }]; } }
     else d = { status: { eq: 'PREVIEW', analyzer: 'PREVIEW', screen: innerWidth + 'x' + innerHeight }, events: [{ t: 1200, event: 'app_started', android: 'preview' }] };
+    d.status.dolphins = window.VitzScene && VitzScene.is3d ? '3D (WEBGL)' : '2D';
+    d.status.credit = 'CUTE DOLPHIN BY MMSMAR, CC BY 4.0';
     const rows = [['WEBVIEW', 'CHROME ' + (L.webviewVersion(navigator.userAgent) || '?')]]
       .concat(Object.keys(d.status).map((k) => [DIAG_LABELS[k] || k.toUpperCase(), String(d.status[k])]));
     const evs = d.events.slice(-30).reverse().map((e) => {
@@ -327,17 +329,17 @@
   }
 
   /* ---------- themes ---------- */
-  const BOX = { x0: 90, y0: 78, x1: 1190, y1: 470 }; // the snow globe's front opening, above the tile dock
+  const BOX = { x0: 70, y0: 404, x1: 1210, y1: 650 }; // the snow globe's front opening: the lower DIN half
   const dolphin = () => st.theme === 'DOLPHIN';
   function applyTheme() {
     document.body.classList.toggle('dolphin', dolphin());
-    if (dolphin()) VitzScene.start($('#scene'), BOX); else VitzScene.stop();
+    if (dolphin()) VitzScene.start($('#scene'), BOX, $('#scene3d')); else VitzScene.stop();
     if (N && N.motion) N.motion(dolphin());
     remeasure();
   }
   window.onMotion = (side, fwd) => { if (dolphin()) VitzScene.motion(side, fwd); };
   // tap the empty box to shake the globe by hand, handy when parked
-  $('#home').addEventListener('click', (e) => { if (dolphin() && !e.target.closest('.tile')) VitzScene.shake(); });
+  $('#home').addEventListener('click', (e) => { if (dolphin() && !e.target.closest('.tile') && e.clientY / ($('#stage').getBoundingClientRect().height / 720) > 380) VitzScene.shake(); });
   if (!N) { // browser preview: arrow keys stand in for turning, braking and accelerating
     const keys = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, 3], ArrowDown: [0, -4] };
     addEventListener('keydown', (e) => { const m = keys[e.key]; if (m) window.onMotion(m[0], m[1]); });
