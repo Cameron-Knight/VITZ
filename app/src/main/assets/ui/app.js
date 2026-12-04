@@ -268,9 +268,9 @@
   const DIAG_LABELS = {
     eq: 'EQ ENGINE', analyzer: 'ANALYZER', analyzer_frames: 'ANALYZER FRAMES', mic_permission: 'MICROPHONE',
     track_access: 'TRACK INFO LINK', track_access_setting: 'TRACK INFO SETTING', media_source: 'PLAYING APP',
-    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN', motion_source: 'MOTION SOURCE', motion_samples: 'MOTION SAMPLES', dolphins: 'DOLPHINS', credit: 'DOLPHIN MODEL'
+    media_has_title: 'TITLE RECEIVED', screen: 'SCREEN', motion_source: 'MOTION SOURCE', motion_samples: 'MOTION SAMPLES', backup_camera: 'BACKUP CAMERA', dolphins: 'DOLPHINS', credit: 'DOLPHIN MODEL'
   };
-  const BAD = /NONE|ERROR|DENIED|OFF|^NO$/;
+  const BAD = /NONE|ERROR|DENIED|CAN'T|^OFF$|^NO$/;
   function renderDiag() {
     let d = { status: {}, events: [] };
     if (N && N.diag) { try { d = JSON.parse(N.diag()); } catch (e) { d.events = [{ t: 0, event: 'diag_parse_failed' }]; } }

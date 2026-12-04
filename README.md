@@ -64,6 +64,17 @@ If the dolphins slosh the wrong way, go to **Setup**:
 
 `node --test tests/*.test.js` covers the UI logic. `gradle testDebugUnitTest` covers the spectrum math and the diagnostics log. Both run on every push, and a release is only published when they pass.
 
+## Backup camera
+
+The reverse camera is shown by the unit itself, on top of whatever is on screen, so it works the same with Vitz as the home screen. The launcher stays out of its way:
+- When reverse opens the camera, the launcher pauses all of its drawing (dolphins, analyzer, tickers) and motion sensing, so the camera picture stays smooth.
+- It never brings itself to the front while the camera is on. That includes the "return after source switch" option.
+- **Setup → Diagnostics → Backup camera** shows `ON` while reversing and `OFF (WORKED)` afterwards.
+
+On some units the camera feed goes straight to the screen without Android. Then Diagnostics stays at `NOT SEEN YET`, which is fine: the camera still shows, the launcher just can't tell.
+
+**If the camera doesn't appear in reverse with Vitz as the home screen:** a few units draw the camera inside their stock launcher. Switch back with Settings → Apps → Vitz → Clear defaults, and report it.
+
 ## Known limits
 
 - **AUX:** many of these units route AUX through the hardware audio chip rather than Android. If yours does, the analyzer stays on its idle animation while AUX plays, and the Vitz EQ won't change AUX sound. The unit's own EQ under Settings → Sound still does.

@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var wantAnalyzer = false
     @Volatile private var wantMotion = false
+    private var resumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +42,9 @@ class MainActivity : Activity() {
         AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
         MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
         Motion.onMotion = { side, fwd -> js("window.onMotion && onMotion($side,$fwd)") }
+        // backup camera: freeze the launcher's drawing while it's on, so the camera picture stays smooth
+        Reverse.onChange = { on -> if (on) pauseWork() else if (resumed) resumeWork() }
+        Reverse.start(this)
         Motion.onNeedLocation = { ui.post { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 2) } }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -63,16 +67,31 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (wantAnalyzer) AudioFx.startVisualizer()
-        if (wantMotion) Motion.start(this)
-        MediaHub.push()
-        js("window.onResumeApp && onResumeApp()")
+        resumed = true
+        if (!Reverse.active) resumeWork()
     }
 
     override fun onPause() {
         super.onPause()
-        AudioFx.stopVisualizer() // the EQ keeps running; only the analyzer pauses
+        resumed = false
+        pauseWork()
+    }
+
+    /** Stop everything that draws or senses. The EQ keeps running; it isn't part of the launcher's drawing. */
+    private fun pauseWork() {
+        AudioFx.stopVisualizer()
         Motion.stop()
+        web.onPause()
+        web.pauseTimers()
+    }
+
+    private fun resumeWork() {
+        web.onResume()
+        web.resumeTimers()
+        if (wantAnalyzer) AudioFx.startVisualizer()
+        if (wantMotion) Motion.start(this)
+        MediaHub.push()
+        js("window.onResumeApp && onResumeApp()")
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
@@ -129,6 +148,11 @@ class MainActivity : Activity() {
                 i?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (i != null) startActivity(i)
                 if (returnAfterMs > 0) ui.postDelayed({
+                    // never jump in front of the backup camera, and don't bother if we're already showing
+                    if (Reverse.active || resumed) {
+                        if (Reverse.active) Diag.log("return_skipped", "reason" to "backup camera on")
+                        return@postDelayed
+                    }
                     startActivity(Intent(this@MainActivity, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, returnAfterMs.toLong())
