@@ -38,7 +38,7 @@ object AudioFx {
         try {
             val cfg = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                2, true, 10, false, 0, false, 0, false
+                2, true, 10, false, 0, false, 0, true
             ).setPreferredFrameDuration(10f).build()
             dp = DynamicsProcessing(Int.MAX_VALUE, 0, cfg).also { it.enabled = true }
             mode = "DSP 10 BAND"
@@ -61,6 +61,9 @@ object AudioFx {
         last = db.copyOf()
         dp?.let { d ->
             try {
+                // leave headroom for boosts so loud tracks don't clip; the limiter catches the rest
+                val boost = (db.maxOrNull() ?: 0f).coerceAtLeast(0f)
+                d.setInputGainAllChannelsTo(-boost * 0.75f)
                 for (ch in 0..1) for (i in 0 until 10) {
                     val b = d.getPreEqBandByChannelIndex(ch, i)
                     b.cutoffFrequency = CUTOFFS[i]

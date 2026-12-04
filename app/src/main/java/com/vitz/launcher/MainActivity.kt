@@ -19,6 +19,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val ui = Handler(Looper.getMainLooper())
+    @Volatile private var wantAnalyzer = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +59,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        AudioFx.startVisualizer()
+        if (wantAnalyzer) AudioFx.startVisualizer()
         MediaHub.push()
         js("window.onResumeApp && onResumeApp()")
     }
@@ -69,7 +70,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
-        AudioFx.startVisualizer()
+        if (wantAnalyzer) AudioFx.startVisualizer()
     }
 
     // A launcher never closes on Back: the UI goes back one screen instead.
@@ -82,7 +83,10 @@ class MainActivity : Activity() {
         js("window.goHome && goHome()")
     }
 
-    fun js(code: String) = ui.post { web.evaluateJavascript(code, null) }
+    // U+2028/2029 inside a song title would end the JS line on older WebViews
+    fun js(code: String) = ui.post {
+        web.evaluateJavascript(code.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"), null)
+    }
 
     inner class Bridge {
         @JavascriptInterface fun media(cmd: String) = ui.post { MediaHub.command(cmd) }
@@ -141,5 +145,13 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
         @JavascriptInterface fun isNative(): Boolean = true
+
+        /** The analyzer only runs while its screen is open, to save CPU. */
+        @JavascriptInterface fun analyzer(on: Boolean) = ui.post {
+            wantAnalyzer = on
+            if (on) AudioFx.startVisualizer() else AudioFx.stopVisualizer()
+        }
+
+        @JavascriptInterface fun refresh() = ui.post { MediaHub.push() }
     }
 }

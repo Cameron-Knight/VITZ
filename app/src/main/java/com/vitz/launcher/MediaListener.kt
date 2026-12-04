@@ -8,6 +8,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import org.json.JSONObject
 
@@ -20,6 +21,7 @@ object MediaHub {
     var onChange: ((String) -> Unit)? = null
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
+    private var attached = false
 
     private val cb = object : MediaController.Callback() {
         override fun onMetadataChanged(m: MediaMetadata?) = push()
@@ -28,11 +30,13 @@ object MediaHub {
     }
 
     fun attach(ctx: Context) {
+        if (attached) return
         try {
             val msm = ctx.getSystemService(MediaSessionManager::class.java)
             val cn = ComponentName(ctx, MediaListener::class.java)
             msm.addOnActiveSessionsChangedListener({ pick(it) }, cn, main)
             pick(msm.getActiveSessions(cn))
+            attached = true
         } catch (_: SecurityException) { }
     }
 
@@ -54,10 +58,18 @@ object MediaHub {
             .put("artist", m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
             .put("album", m?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
             .put("duration", m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L)
-            .put("position", s?.position ?: 0L)
+            .put("position", livePosition(s))
             .put("playing", s?.state == PlaybackState.STATE_PLAYING)
             .put("source", c?.packageName ?: "")
         onChange?.invoke(o.toString())
+    }
+
+    /** Position right now, not when the player last reported it. */
+    private fun livePosition(s: PlaybackState?): Long {
+        if (s == null || s.position < 0) return 0L
+        if (s.state != PlaybackState.STATE_PLAYING || s.lastPositionUpdateTime <= 0) return s.position
+        val elapsed = SystemClock.elapsedRealtime() - s.lastPositionUpdateTime
+        return s.position + (elapsed * s.playbackSpeed).toLong()
     }
 
     fun command(cmd: String) {

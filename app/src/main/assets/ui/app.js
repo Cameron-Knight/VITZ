@@ -13,7 +13,8 @@
     const s = Math.min(innerWidth / 1280, innerHeight / 720);
     $('#stage').style.transform = 'scale(' + s + ')';
   }
-  addEventListener('resize', fit); fit();
+  addEventListener('resize', fit); addEventListener('load', fit); fit();
+  document.addEventListener('touchstart', function () {}, { passive: true }); // lets :active pressed states show on touch
 
   /* ---------- pixel icons (8x8) ---------- */
   const ICONS = {
@@ -59,7 +60,7 @@
       { label: 'Bluetooth Phone', pkg: 'com.demo.btphone', cls: '' }, { label: 'Maps', pkg: 'com.demo.maps', cls: '' },
       { label: 'Music', pkg: 'com.demo.music', cls: '' }, { label: 'Radio', pkg: 'com.demo.radio', cls: '' },
       { label: 'Settings', pkg: 'com.demo.settings', cls: '' }, { label: 'Video', pkg: 'com.demo.video', cls: '' }];
-    const guess = { bt: /bt ?music|bluetooth ?music|a2dp|蓝牙音乐/i, aux: /\baux|line ?in|av ?in/i, phone: /phone|dial|bt ?call|蓝牙/i };
+    const guess = { bt: /bt ?music|bluetooth ?music|a2dp|蓝牙音乐|^bluetooth$|^bt$/i, aux: /\baux|line ?in|av ?in/i, phone: /phone|dial|bt ?call|电话|^bluetooth$|^bt$/i };
     Object.keys(guess).forEach((k) => {
       if (!st.tiles[k]) { const a = st.apps.find((x) => guess[k].test(x.label)); if (a) st.tiles[k] = { pkg: a.pkg, cls: a.cls, label: a.label }; }
     });
@@ -76,6 +77,8 @@
   function show(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
     st.screen = id;
+    $('#stage').classList.toggle('sub', id !== 'home');
+    if (N && N.analyzer) N.analyzer(id === 'now' || id === 'viz');
     if (id === 'apps') renderApps();
     if (id === 'setup') renderSetup();
     $('#foot').style.display = id === 'viz' ? 'none' : '';
@@ -111,7 +114,6 @@
       const piece = txt + '    ';
       t.reps = Math.max(2, Math.ceil(2600 / Math.max(1, piece.length * 16)));
       span.textContent = piece.repeat(t.reps);
-      t.x = 0;
     };
     tickers.push(t);
     return t;
@@ -172,9 +174,9 @@
   }
   const nowGrid = grid($('#nowSpec'), 24, 10);
   const vizGrid = grid($('#vizSpec'), 24, 16);
-  const peaks = new Array(24).fill(0);
   window.onSpectrum = (a) => { st.spec = a; st.specAt = Date.now(); };
   function paintGrid(g, levels, rows, withPeaks, mirror) {
+    const peaks = g.peaks || (g.peaks = new Array(g.length).fill(0));
     g.forEach((cells, i) => {
       let n = Math.round(levels[i] / 10 * rows);
       if (withPeaks) peaks[i] = Math.max(n, peaks[i] - 0.12);
@@ -353,7 +355,12 @@
     requestAnimationFrame(frame);
   }
 
-  window.onResumeApp = () => { applyNight(); if (st.screen === 'setup') renderSetup(); };
+  window.onResumeApp = () => {
+    applyNight(); loadApps();
+    if (st.screen === 'setup') renderSetup();
+    if (N && N.analyzer) N.analyzer(st.screen === 'now' || st.screen === 'viz');
+  };
+  $('#homeBtn').addEventListener('click', () => window.goBack());
 
   /* ---------- start ---------- */
   loadApps();
@@ -362,6 +369,7 @@
   if (!N) { // browser preview: fake a playing track
     window.onMedia({ title: 'Night Drive', artist: 'Vitz Demo Tape', album: 'Side A', duration: 238000, position: 61000, playing: true, source: 'com.demo.btmusic' });
   } else {
+    if (N.refresh) N.refresh();
     if (!N.hasMediaAccess()) setTimeout(() => toast('ALLOW TRACK INFO IN SETUP'), 3000);
   }
   updateStatus();
