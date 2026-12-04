@@ -144,18 +144,19 @@
   /* ---------- scenes (background visuals in the top window, 320x100) ---------- */
   const WIN = { x: 0, y: 0, w: 320, h: 100 };
   function sceneVitz(t) {
-    // perspective floor grid rolling toward you, the car spinning above its reflection
-    const hz = 70, vx = 160;
-    c.strokeStyle = alpha(TEAL, 0.32); c.lineWidth = 1;
-    for (let i = -10; i <= 10; i++) { c.beginPath(); c.moveTo(vx + i * 4, hz); c.lineTo(vx + i * 40, 100); c.stroke(); }
-    for (let k = 0; k < 7; k++) { const p = ((k + (t * 0.6) % 1) / 7); const y = hz + p * p * 30; c.globalAlpha = 0.2 + p * 0.5; c.beginPath(); c.moveTo(0, y); c.lineTo(320, y); c.stroke(); }
-    c.globalAlpha = 1;
+    // showroom: a spotlight from above onto a glossy floor, the car turning on it, its reflection below
+    const hz = 74, cx = 160;
+    const beam = c.createLinearGradient(0, 0, 0, hz);
+    beam.addColorStop(0, alpha(TEAL, 0.02)); beam.addColorStop(1, alpha(TEAL, 0.16 + st.pulse * 0.08));
+    poly([cx - 26, 0, cx + 26, 0, cx + 110, hz, cx - 110, hz], beam);
+    const pool = c.createRadialGradient(cx, hz + 6, 4, cx, hz + 6, 120);
+    pool.addColorStop(0, alpha(TEAL, 0.42)); pool.addColorStop(0.5, alpha(TEAL, 0.12)); pool.addColorStop(1, alpha(TEAL, 0));
+    c.save(); c.translate(cx, hz + 6); c.scale(1, 0.16); c.translate(-cx, -(hz + 6));
+    c.fillStyle = pool; c.beginPath(); c.arc(cx, hz + 6, 120, 0, Math.PI * 2); c.fill(); c.restore();
     const f = L.spinFrame(t, 48, 11), bounce = st.pulse * 2;
-    c.save(); c.beginPath(); c.rect(0, hz, 320, 30); c.clip(); c.translate(0, 2 * (hz + 4)); c.scale(1, -1);
-    carFrame(SPIN, f, 80, hz + 4 - FH, 1, 0.22); c.restore();
+    c.save(); c.beginPath(); c.rect(0, hz + 4, 320, 30); c.clip(); c.translate(0, 2 * (hz + 4)); c.scale(1, -1);
+    carFrame(SPIN, f, 80, hz + 4 - FH, 1, 0.18); c.restore();
     carFrame(SPIN, f, 80, hz + 4 - FH - bounce, 1);
-    // scanning horizon light
-    const sx = (t * 70) % 420 - 50; c.fillStyle = alpha(TEAL, 0.25); c.fillRect(sx, hz, 26, 1);
   }
 
   // terrain for the jet flyover: fractal heightmap, rendered column by column (voxel-space)
