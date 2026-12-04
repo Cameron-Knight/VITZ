@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
         MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
         Motion.onMotion = { side, fwd -> js("window.onMotion && onMotion($side,$fwd)") }
+        Motion.onNeedLocation = { ui.post { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 2) } }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)

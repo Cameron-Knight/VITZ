@@ -50,6 +50,8 @@
     tiles: store.get('tiles', {}),
     returnAfter: store.get('returnAfter', true),
     theme: store.get('theme', 'LCD'),
+    motion: store.get('motion', { turn: 'NORMAL', brake: 'NORMAL', strength: 'MEDIUM' }),
+    motionLive: { side: 0, fwd: 0, at: 0 },
     apps: [],
     picking: null
   };
@@ -281,7 +283,11 @@
       const rest = Object.keys(e).filter((k) => k !== 't' && k !== 'event').map((k) => k + '=' + e[k]).join(' ');
       return '<div class="item ev"><span>' + (e.t / 1000).toFixed(1) + 's</span><span class="val">' + esc(e.event + ' ' + rest) + '</span></div>';
     });
-    $('#diagList').innerHTML = rows.map((r) => '<div class="item' + (BAD.test(r[1]) ? ' bad' : '') + '"><span>' + esc(r[0]) + '</span><span class="val">' + esc(r[1]) + '</span></div>').join('')
+    // live motion: turn the wheel or brake and watch these move. Left and braking should go left.
+    const ml = st.motionLive, fresh = Date.now() - ml.at < 1500;
+    const meter = (v) => { const x = Math.max(-1, Math.min(1, v / 6)); return '<span class="meter"><b></b><i style="left:' + (50 + Math.min(0, x) * 50) + '%;width:' + Math.abs(x) * 50 + '%"></i></span>'; };
+    const live = '<div class="item' + (fresh ? '' : ' bad') + '"><span>MOTION NOW</span><span class="val">' + (fresh ? 'TURN ' + ml.side.toFixed(1) + meter(ml.side) + '  GO ' + ml.fwd.toFixed(1) + meter(ml.fwd) : 'NO DATA') + '</span></div>';
+    $('#diagList').innerHTML = live + rows.map((r) => '<div class="item' + (BAD.test(r[1]) ? ' bad' : '') + '"><span>' + esc(r[0]) + '</span><span class="val">' + esc(r[1]) + '</span></div>').join('')
       + '<div class="item"><span>RECENT EVENTS</span><span class="val">NEWEST FIRST</span></div>' + evs.join('');
   }
 
@@ -292,6 +298,9 @@
     const rows = [
       ['theme', 'THEME', st.theme === 'DOLPHIN' ? 'DOLPHIN' : 'LCD'],
       ['night', 'NIGHT MODE', st.night],
+      ['m:turn', 'TURN DIRECTION', st.motion.turn],
+      ['m:brake', 'BRAKE DIRECTION', st.motion.brake],
+      ['m:strength', 'MOTION STRENGTH', st.motion.strength],
       ['viz', 'ANALYZER STYLE', st.vizMode],
       ['tile:bt', 'BT AUDIO APP', t('bt')],
       ['tile:aux', 'AUX APP', t('aux')],
@@ -310,6 +319,10 @@
     if (k === 'theme') { st.theme = st.theme === 'DOLPHIN' ? 'LCD' : 'DOLPHIN'; store.set('theme', st.theme); applyTheme(); }
     else if (k === 'night') { const o = ['AUTO', 'ON', 'OFF']; st.night = o[(o.indexOf(st.night) + 1) % 3]; store.set('night', st.night); applyNight(); }
     else if (k === 'viz') setViz(VMODES[(VMODES.indexOf(st.vizMode) + 1) % VMODES.length]);
+    else if (k.startsWith('m:')) {
+      const f = k.slice(2), opts = f === 'strength' ? ['LOW', 'MEDIUM', 'HIGH'] : ['NORMAL', 'REVERSED'];
+      st.motion[f] = opts[(opts.indexOf(st.motion[f]) + 1) % opts.length]; store.set('motion', st.motion);
+    }
     else if (k.startsWith('tile:')) { st.picking = k.slice(5); show('apps'); return; }
     else if (k === 'ret') { st.returnAfter = !st.returnAfter; store.set('returnAfter', st.returnAfter); }
     else if (k === 'access') { if (N) N.openMediaAccess(); }
@@ -333,11 +346,15 @@
   const dolphin = () => st.theme === 'DOLPHIN';
   function applyTheme() {
     document.body.classList.toggle('dolphin', dolphin());
-    if (dolphin()) VitzScene.start($('#scene'), BOX, $('#scene3d')); else VitzScene.stop();
+    if (dolphin()) VitzScene.start($('#scene'), BOX, $('#scene3d'), $('#sceneFront')); else VitzScene.stop();
     if (N && N.motion) N.motion(dolphin());
     remeasure();
   }
-  window.onMotion = (side, fwd) => { if (dolphin()) VitzScene.motion(side, fwd); };
+  window.onMotion = (side, fwd) => {
+    const m = L.applyMotionPrefs(side, fwd, st.motion);
+    st.motionLive = { side: m[0], fwd: m[1], at: Date.now() };
+    if (dolphin()) VitzScene.motion(m[0], m[1]);
+  };
   // tap the empty box to shake the globe by hand, handy when parked
   $('#home').addEventListener('click', (e) => { if (dolphin() && !e.target.closest('.tile') && e.clientY / ($('#stage').getBoundingClientRect().height / 720) > 380) VitzScene.shake(); });
   if (!N) { // browser preview: arrow keys stand in for turning, braking and accelerating
@@ -408,7 +425,7 @@
       lastSec = sec;
       if (sec === 0) { applyNight(); }
       if (st.screen === 'viz') $('#vizClock').textContent = clock();
-      if (st.screen === 'diag' && sec % 2 === 0) renderDiag();
+      if (st.screen === 'diag') renderDiag();
     }
     requestAnimationFrame(frame);
   }

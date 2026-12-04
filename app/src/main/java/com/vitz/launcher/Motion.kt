@@ -36,6 +36,14 @@ object MotionMath {
      * device x points to the car's right, device z points at the driver (car rearward).
      */
     fun fromSensor(x: Float, y: Float, z: Float): Pair<Float, Float> = x to -z
+
+    /**
+     * Some head units report a G-sensor that always reads zero. Even parked, a real one picks up
+     * engine vibration, so after [WATCH_SECONDS] a peak under [DEAD_BELOW] m/s² means it's a dummy.
+     */
+    const val WATCH_SECONDS = 20f
+    private const val DEAD_BELOW = 0.08f
+    fun looksDead(peak: Float, seconds: Float): Boolean = seconds >= WATCH_SECONDS && peak < DEAD_BELOW
 }
 
 /**
@@ -44,6 +52,12 @@ object MotionMath {
  */
 object Motion : SensorEventListener, LocationListener {
     var onMotion: ((Float, Float) -> Unit)? = null
+    /** Called when the sensor turned out to be a dummy and GPS needs location permission. */
+    var onNeedLocation: (() -> Unit)? = null
+    private var sensorDead = false
+    private var peak = 0f
+    private var sensorSince = 0L
+    private var ctxRef: Context? = null
     private var sm: SensorManager? = null
     private var lm: LocationManager? = null
     private var linear = false
@@ -57,9 +71,11 @@ object Motion : SensorEventListener, LocationListener {
     fun start(ctx: Context) {
         if (running) return
         running = true
+        ctxRef = ctx.applicationContext
         sm = ctx.getSystemService(SensorManager::class.java)
-        val s = sm?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val s = if (sensorDead) null else sm?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (s != null) {
+            peak = 0f; sensorSince = System.currentTimeMillis()
             linear = s.type == Sensor.TYPE_LINEAR_ACCELERATION
             sm?.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME)
             Diag.set("motion_source", if (linear) "G-SENSOR (LINEAR)" else "G-SENSOR")
@@ -69,8 +85,9 @@ object Motion : SensorEventListener, LocationListener {
         val granted = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
             Diag.set("motion_source", "NONE (NO LOCATION PERMISSION)")
-            Diag.log("motion_unavailable", "reason" to "no sensor and no location permission")
+            Diag.log("motion_unavailable", "reason" to "no working sensor and no location permission")
             running = false
+            onNeedLocation?.invoke()
             return
         }
         try {
@@ -112,6 +129,19 @@ object Motion : SensorEventListener, LocationListener {
             gravity[2] = 0.9f * gravity[2] + 0.1f * z; z -= gravity[2]
         }
         val (side, fwd) = MotionMath.fromSensor(x, y, z)
+        if (sensorSince > 0) {
+            val secs = (System.currentTimeMillis() - sensorSince) / 1000f
+            // skip the first 2 s while the gravity filter settles, or its start-up swing looks like motion
+            if (secs > 2f) peak = maxOf(peak, kotlin.math.abs(side), kotlin.math.abs(fwd))
+            if (MotionMath.looksDead(peak, secs)) {
+                Diag.log("motion_sensor_dead", "peak" to peak, "seconds" to secs.toInt())
+                sensorDead = true; sensorSince = 0
+                val c = ctxRef
+                stop(); if (c != null) start(c) // restarts on GPS
+                return
+            }
+            if (secs >= MotionMath.WATCH_SECONDS) sensorSince = 0 // passed the check, stop watching
+        }
         send(side, fwd)
     }
 

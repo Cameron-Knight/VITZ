@@ -16,7 +16,7 @@ The design is a green backlit LCD set in Press Start 2P, with scrolling tickers,
 
 **Themes** (Setup → Theme):
 - **LCD:** the backlit LCD look, in dark teal.
-- **Dolphin:** a double-DIN layout on the same dark teal display. The controls fill the top half. The bottom half is an empty box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and glossy plastic toy dolphins (real 3D, drawn with WebGL) swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS; location permission is only requested in that case. If the WebView can't do WebGL, the dolphins are drawn in 2D instead.
+- **Dolphin:** a double-DIN layout on the same dark teal display. The controls fill the top half. The bottom half is an empty box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and glossy plastic toy dolphins (real 3D, drawn with WebGL) swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. A glossy black plastic WELCOME TO Vitz sign stands at the front of the box; it rocks on its base in turns and hops on hard jolts, and the dolphins float behind it. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS; location permission is only requested in that case. If the WebView can't do WebGL, the dolphins are drawn in 2D instead.
 
 On start, the launcher shows the Vitz LCD boot image with a loading bar.
 
@@ -51,6 +51,14 @@ Open it in the head unit's browser while it's on WiFi (your phone's hotspot work
 ## If something doesn't work
 
 Open **Setup → Diagnostics**. It shows live status for the EQ engine, analyzer, microphone permission, track info, the playing app and the WebView version, plus the last 30 events. Anything shown in reverse video is a problem. Send a photo of this screen when reporting a bug.
+
+## Tuning the motion
+
+If the dolphins slosh the wrong way, go to **Setup**:
+- **Turn direction** and **Brake direction** reverse either axis.
+- **Motion strength** (low, medium, high) scales the effects.
+
+**Diagnostics → Motion now** shows live turn and go/stop meters. Turning left should push the turn meter left, and braking should push go/stop left. If the unit's G-sensor never moves, the launcher notices after 20 seconds and switches to GPS on its own.
 
 ## Tests
 

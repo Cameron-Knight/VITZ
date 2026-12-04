@@ -49,4 +49,17 @@ class MotionMathTest {
         val (side, fwd) = MotionMath.fromSensor(1.5f, 0f, -2f)
         assertEquals(1.5f, side, eps); assertEquals(2f, fwd, eps)
     }
+
+    @Test fun aSensorThatNeverMovesIsTreatedAsDead() {
+        assertEquals(true, MotionMath.looksDead(0.02f, 25f))
+    }
+
+    @Test fun aRealSensorIsNotDead() {
+        assertEquals(false, MotionMath.looksDead(0.6f, 25f))
+    }
+
+    @Test fun aSensorIsGivenTimeBeforeBeingJudged() {
+        // parked at startup, a real sensor also reads almost nothing for a while
+        assertEquals(false, MotionMath.looksDead(0.02f, 5f))
+    }
 }

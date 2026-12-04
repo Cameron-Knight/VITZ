@@ -80,7 +80,37 @@
     return { u: Math.min(0.45, u), v: Math.min(0.45, v) };
   }
 
-  const api = { boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
+  /**
+   * The plastic sign standing at the front of the box: it rocks on its base in turns (a, radians,
+   * negative = top tips left) and hops on a hard jolt (h, a fraction of its height). Spring and damping
+   * make it wobble a few times and settle.
+   */
+  const ROCK_K = 60, ROCK_C = 6, ROCK_G = 0.9, ROCK_MAX = 0.14, HOP_AT = 6, HOP_G = 3;
+  function rockStep(s, ax, af, dt) {
+    let va = s.va + (-ROCK_K * s.a - ROCK_C * s.va - ax * ROCK_G) * dt;
+    let a = s.a + va * dt;
+    if (Math.abs(a) > ROCK_MAX) { a = Math.sign(a) * ROCK_MAX; va = 0; }
+    let vh = s.vh, h = s.h;
+    const m = Math.hypot(ax, af);
+    if (h === 0 && vh === 0 && m > HOP_AT) vh = 0.15 + (m - HOP_AT) * 0.04;
+    if (h > 0 || vh > 0) {
+      h += vh * dt; vh -= HOP_G * dt;
+      if (h <= 0 && vh < 0) { h = 0; vh = 0; }
+    }
+    return { a, va, h, vh };
+  }
+
+  /** Per-unit motion settings from Setup: reverse turns or braking, and how strong the effects are. */
+  const STRENGTH = { LOW: 0.5, MEDIUM: 1, HIGH: 1.5 };
+  function applyMotionPrefs(ax, af, prefs) {
+    const k = STRENGTH[prefs.strength] || 1;
+    return [ax * k * (prefs.turn === 'REVERSED' ? -1 : 1), af * k * (prefs.brake === 'REVERSED' ? -1 : 1)];
+  }
+
+  /** Low-pass filter so one noisy sensor sample doesn't jerk the scene. */
+  function smoothMotion(prev, raw, dt) { return prev + (raw - prev) * (1 - Math.exp(-dt * 8)); }
+
+  const api = { rockStep, applyMotionPrefs, smoothMotion, boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VitzLogic = api;
 })(this);
