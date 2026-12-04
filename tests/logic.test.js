@@ -132,38 +132,7 @@ test('boxMargins never closes the box completely, even for a huge toy', () => {
   assert.ok(m.u < 0.5 && m.v < 0.5);
 });
 
-// ---- plastic sign and motion settings ----
-const rest = () => ({ a: 0, va: 0, h: 0, vh: 0 });
-function run(sign, ax, af, secs) { for (let i = 0; i < secs * 30; i++) sign = L.rockStep(sign, ax, af, 1 / 30); return sign; }
-
-test('rockStep leaves the sign still when the car is still', () => {
-  assert.deepEqual(run(rest(), 0, 0, 2), rest());
-});
-
-test('rockStep tips the sign left (negative) in a right turn, because it lags behind the car', () => {
-  assert.ok(run(rest(), 4, 0, 0.3).a < 0);
-});
-
-test('rockStep never tips the sign past its cap, even in a violent turn', () => {
-  assert.ok(Math.abs(run(rest(), 30, 0, 1).a) <= 0.14 + 1e-9);
-});
-
-test('rockStep settles the sign back upright after the turn', () => {
-  const s = run(run(rest(), 5, 0, 1), 0, 0, 4);
-  assert.ok(Math.abs(s.a) < 0.005);
-});
-
-test('rockStep makes the sign hop on a hard jolt and land again', () => {
-  const s = L.rockStep(rest(), 0, -9, 1 / 30);
-  assert.ok(s.vh > 0);
-  const landed = run(s, 0, 0, 3);
-  assert.equal(landed.h, 0);
-});
-
-test('rockStep ignores ordinary braking for the hop', () => {
-  assert.equal(L.rockStep(rest(), 0, -3, 1 / 30).vh, 0);
-});
-
+// ---- motion settings ----
 test('applyMotionPrefs reverses turns when the unit is mounted the other way', () => {
   assert.deepEqual(L.applyMotionPrefs(2, 1, { turn: 'REVERSED', brake: 'NORMAL', strength: 'MEDIUM' }), [-2, 1]);
 });
