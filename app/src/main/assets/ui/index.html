@@ -4,69 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280, height=720, initial-scale=1, user-scalable=no">
 <title>Vitz</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="oel.css">
 </head>
-<body class="night">
+<body>
 <div id="stage">
-  <canvas id="scene" width="1280" height="720" aria-hidden="true"></canvas>
-  <canvas id="scene3d" width="1280" height="720" aria-hidden="true"></canvas>
-  <canvas id="sceneFront" width="1280" height="720" aria-hidden="true"></canvas>
-
-  <button id="homeBtn" aria-label="Back">&#9664; BACK</button>
-  <div id="status" class="ticker inv"><span id="statusText"></span></div>
-
-  <section id="home" class="screen on">
-    <div id="tiles"></div>
-  </section>
-
-  <section id="now" class="screen">
-    <div class="ticker big" id="nowTitle"><span></span></div>
-    <div class="ticker mid rev" id="nowArtist"><span></span></div>
-    <div id="nowSpec" class="spec"></div>
-    <div id="nowBar" class="segbar"></div>
-    <div class="row times"><span id="tPos">0:00</span><span id="nowSource">BT AUDIO</span><span id="tDur">0:00</span></div>
-    <div class="row ctrls">
-      <button class="pbtn" data-cmd="prev" aria-label="Previous track"></button>
-      <button class="pbtn" data-cmd="toggle" id="playBtn" aria-label="Play or pause"></button>
-      <button class="pbtn" data-cmd="next" aria-label="Next track"></button>
-    </div>
-  </section>
-
-  <section id="eq" class="screen">
-    <div class="row head"><span id="eqMode">EQ</span><span id="eqRead">DRAG A BAND</span></div>
-    <div id="presets" class="row chips"></div>
-    <div id="eqBands"></div>
-  </section>
-
-  <section id="viz" class="screen">
-    <div id="vizSpec" class="spec"></div>
-    <div id="vizClock"></div>
-  </section>
-
-  <section id="apps" class="screen">
-    <div class="row head"><span id="appsHead">ALL APPS</span><span>TAP TO OPEN</span></div>
-    <div id="appList" class="list"></div>
-  </section>
-
-  <section id="diag" class="screen">
-    <div class="row head"><span>DIAGNOSTICS</span><span id="diagAge">LIVE</span></div>
-    <div id="diagList" class="list"></div>
-  </section>
-
-  <section id="setup" class="screen">
-    <div class="row head"><span>SETUP</span><span>VITZ OS 1.0</span></div>
-    <div id="setupList" class="list"></div>
-  </section>
-
-  <div id="foot" class="ticker"><span id="footText"></span></div>
-
-  <div id="boot"><img id="bootImg" alt=""><div id="bootDolphin"><div id="bootWelcome">WELCOME TO</div><img id="bootLogo" src="vitz_logo_day.png" alt="Vitz"></div><div id="bootBar"></div></div>
-  <div id="toast"></div>
+  <canvas id="oel" width="320" height="180" aria-label="Vitz stereo display" role="img"></canvas>
+  <div id="glass" aria-hidden="true"></div>
+  <div id="eqpad" aria-label="Equalizer bands: drag up or down to set each band" role="slider" aria-valuetext="Equalizer"></div>
+  <div id="keys"></div>
 </div>
 <script src="logic.js"></script>
 <script src="dolphin_model.js"></script>
-<script src="dolphin3d.js"></script>
-<script src="scene.js"></script>
-<script src="app.js"></script>
+<script src="images.js"></script>
+<script src="oel.js"></script>
 </body>
 </html>

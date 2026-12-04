@@ -152,3 +152,79 @@ test('smoothMotion follows a steady value and damps a one-sample spike', () => {
   assert.ok(Math.abs(v - 3) < 0.05);
   assert.ok(L.smoothMotion(0, 10, 1 / 30) < 3);
 });
+
+// ---- Y2K OEL deck ----
+test('spinFrame walks through every frame once per revolution', () => {
+  assert.equal(L.spinFrame(0, 48, 12), 0);
+  assert.equal(L.spinFrame(6, 48, 12), 24);
+  assert.equal(L.spinFrame(12, 48, 12), 0);
+});
+
+test('spinFrame never returns a frame outside the sheet', () => {
+  assert.ok(L.spinFrame(11.999, 48, 12) <= 47);
+});
+
+test('segments lights the right bars of a seven-segment digit (abcdefg)', () => {
+  assert.equal(L.segments('8'), 0b1111111);
+  assert.equal(L.segments('1'), 0b0110000);
+  assert.equal(L.segments('0'), 0b1111110);
+  assert.equal(L.segments(' '), 0);
+});
+
+test('clock12 shows the time like a car stereo, without a leading zero on the hour', () => {
+  assert.deepEqual(L.clock12(0, 5), { text: '12:05', pm: false });
+  assert.deepEqual(L.clock12(13, 30), { text: ' 1:30', pm: true });
+  assert.deepEqual(L.clock12(23, 59), { text: '11:59', pm: true });
+});
+
+test('oelQuantize keeps black dots dark', () => {
+  assert.deepEqual(L.oelQuantize(0, 0, 0, 0.5, 4), [0, 0, 0]);
+});
+
+test('oelQuantize keeps a fully lit dot fully lit and its color (inks are defined at full brightness)', () => {
+  assert.deepEqual(L.oelQuantize(88, 255, 237, 0.5, 4), [88, 255, 237]);
+});
+
+test('oelQuantize rounds a half-lit dot to a panel brightness step, keeping its hue', () => {
+  const [r, g, b] = L.oelQuantize(44, 128, 119, 0.5, 4); // about half of teal
+  assert.ok([64, 128, 191].includes(g), 'g=' + g);
+  assert.ok(Math.abs(r / g - 44 / 128) < 0.03 && Math.abs(b / g - 119 / 128) < 0.03);
+});
+
+test('oelQuantize uses the dither threshold to pick between the two nearest steps', () => {
+  const lo = L.oelQuantize(0, 100, 0, 0.0, 4)[1], hi = L.oelQuantize(0, 100, 0, 0.99, 4)[1];
+  assert.ok(lo < hi);
+});
+
+test('beatStep fires on a bass hit well above the recent average', () => {
+  let s = { avg: 2, cool: 0 };
+  s = L.beatStep(s, 9, 1 / 30);
+  assert.equal(s.beat, true);
+});
+
+test('beatStep stays quiet on steady bass', () => {
+  let s = { avg: 0, cool: 0 }, beats = 0;
+  for (let i = 0; i < 120; i++) { s = L.beatStep(s, 5, 1 / 30); if (s.beat && i > 30) beats++; }
+  assert.equal(beats, 0);
+});
+
+test('beatStep waits a moment before firing again', () => {
+  let s = L.beatStep({ avg: 1, cool: 0 }, 9, 1 / 30);
+  s = L.beatStep(Object.assign({}, s, { avg: 1 }), 9, 1 / 30);
+  assert.equal(s.beat, false);
+});
+
+test('nextOf cycles through a list and wraps around', () => {
+  assert.equal(L.nextOf(['A', 'B', 'C'], 'B'), 'C');
+  assert.equal(L.nextOf(['A', 'B', 'C'], 'C'), 'A');
+  assert.equal(L.nextOf(['A', 'B', 'C'], 'X'), 'A');
+});
+
+test('pageOf returns one page of items and the page count', () => {
+  const items = Array.from({ length: 23 }, (_, i) => i);
+  assert.deepEqual(L.pageOf(items, 2, 10), { items: [20, 21, 22], pages: 3, page: 2 });
+});
+
+test('pageOf clamps a page past the end to the last page', () => {
+  assert.equal(L.pageOf([1, 2, 3], 9, 2).page, 1);
+});

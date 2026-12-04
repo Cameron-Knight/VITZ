@@ -1,0 +1,24 @@
+@font-face { font-family: "PS2P"; src: url("fonts/PressStart2P-Regular.ttf"); }
+@font-face { font-family: "DotG"; src: url("fonts/DotGothic16-Regular.ttf"); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; background: #000; overflow: hidden; }
+
+/* the panel: 320x180 dots shown at 4x, nearest-neighbour so every dot stays square */
+#oel { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* OEL glass: a dark gap between every dot, and the faint smoked-glass sheen of the deck's window */
+#glass {
+  position: absolute; left: 0; top: 0; width: 1280px; height: 720px; pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,0.62) 1px, transparent 1px) 0 0 / 4px 4px,
+    linear-gradient(to right, rgba(0,0,0,0.62) 1px, transparent 1px) 0 0 / 4px 4px,
+    linear-gradient(160deg, rgba(120,255,240,0.05) 0%, rgba(120,255,240,0) 28%, rgba(0,0,0,0) 60%, rgba(120,255,240,0.03) 100%);
+}
+
+/* touch layer: real buttons laid exactly over the keys drawn on the panel */
+#keys { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+.key { position: absolute; background: transparent; border: 0; color: transparent; font-size: 0; cursor: pointer; }
+.key:focus-visible { outline: 4px solid #58ffed; outline-offset: -4px; }
+#eqpad { position: absolute; left: 0; top: 184px; width: 1280px; height: 400px; display: none; touch-action: none; z-index: 2; }

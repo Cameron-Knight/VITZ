@@ -178,6 +178,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun isNative(): Boolean = true
 
+        /** Music volume for the deck's VOL readout, 0..max. */
+        @JavascriptInterface fun volume(): String {
+            val am = getSystemService(android.media.AudioManager::class.java)
+            val s = android.media.AudioManager.STREAM_MUSIC
+            return "[" + am.getStreamVolume(s) + "," + am.getStreamMaxVolume(s) + "]"
+        }
+
         /** The analyzer only runs while its screen is open, to save CPU. */
         @JavascriptInterface fun analyzer(on: Boolean) = ui.post {
             wantAnalyzer = on

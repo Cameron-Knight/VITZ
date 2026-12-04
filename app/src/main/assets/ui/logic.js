@@ -90,7 +90,52 @@
   /** Low-pass filter so one noisy sensor sample doesn't jerk the scene. */
   function smoothMotion(prev, raw, dt) { return prev + (raw - prev) * (1 - Math.exp(-dt * 8)); }
 
-  const api = { applyMotionPrefs, smoothMotion, boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
+  /* ---------- Y2K OEL deck ---------- */
+
+  /** Which frame of a pre-rendered spin to show at time t. */
+  function spinFrame(t, frames, period) {
+    const f = Math.floor(((t % period) + period) % period / period * frames);
+    return Math.min(frames - 1, f);
+  }
+
+  // seven-segment bars as abcdefg, a = top, g = middle
+  const SEG = { '0': 0x7e, '1': 0x30, '2': 0x6d, '3': 0x79, '4': 0x33, '5': 0x5b, '6': 0x5f, '7': 0x70, '8': 0x7f, '9': 0x7b, '-': 0x01, ' ': 0 };
+  function segments(ch) { return SEG[ch] || 0; }
+
+  /** 12-hour clock like a car stereo: no leading zero, space-padded. */
+  function clock12(h, m) {
+    const hh = h % 12 || 12;
+    return { text: (hh < 10 ? ' ' : '') + hh + ':' + String(m).padStart(2, '0'), pm: h >= 12 };
+  }
+
+  /**
+   * One OEL dot: snap its brightness to the panel's steps, keeping its hue.
+   * t is the ordered-dither threshold for this dot (0..1). Inks are authored at full brightness.
+   */
+  function oelQuantize(r, g, b, t, levels) {
+    const m = Math.max(r, g, b);
+    if (m <= 0) return [0, 0, 0];
+    const q = Math.min(levels, Math.max(0, Math.floor(m / 255 * levels + t)));
+    const k = (q / levels * 255) / m;
+    return [Math.round(r * k), Math.round(g * k), Math.round(b * k)];
+  }
+
+  /** Bass-hit detector: a beat is bass well above its recent average, at most every 0.25 s. */
+  function beatStep(s, bass, dt) {
+    const avg = s.avg + (bass - s.avg) * Math.min(1, dt * 2.5);
+    const cool = Math.max(0, s.cool - dt);
+    const beat = cool === 0 && bass > s.avg * 1.6 + 1.5;
+    return { avg, cool: beat ? 0.25 : cool, beat };
+  }
+
+  function nextOf(list, cur) { const i = list.indexOf(cur); return list[(i + 1) % list.length]; }
+
+  function pageOf(items, page, per) {
+    const pages = Math.max(1, Math.ceil(items.length / per)), p = Math.min(pages - 1, Math.max(0, page));
+    return { items: items.slice(p * per, p * per + per), pages, page: p };
+  }
+
+  const api = { spinFrame, segments, clock12, oelQuantize, beatStep, nextOf, pageOf, applyMotionPrefs, smoothMotion, boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VitzLogic = api;
 })(this);
