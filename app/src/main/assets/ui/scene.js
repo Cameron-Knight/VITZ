@@ -14,7 +14,7 @@
     { c: '#c2f6ee', d: '#72c9bd' }, { c: '#5ccac6', d: '#25817f' }, { c: '#dafcf7', d: '#86d1c8' }
   ];
 
-  let cv, ctx, W, H, box, k = 1.25, night = false, running = false, raf = 0;
+  let cv, ctx, W, H, box, k = 1.8, night = false, running = false, raf = 0;
   let stir = 0, ax = 0, af = 0, motionAt = 0, cam = { x: 0, y: 0 };
   let toys = [], glitter = [], last = 0, frameSkip = false, gl3d = null, scale = 1;
 
@@ -24,8 +24,11 @@
     toys = TOYS.map((t, i) => ({
       u: 0.14 + i * 0.145, v: 1.05, z: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i], vu: 0, vv: 0, vz: 0,
       hu: 0.14 + i * 0.145, hv: [0.38, 0.55, 0.3, 0.5, 0.62, 0.42][i], hz: [0.2, 0.7, 0.45, 0.85, 0.3, 0.6][i],
-      a: 0, va: 0, size: rnd(250, 300) * scale, flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28)
+      a: 0, va: 0, size: rnd(250, 300) * scale, flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28),
+      // each toy reacts a little differently, so they spread out instead of moving as one clump
+      mass: [0.7, 1.25, 0.9, 1.4, 0.8, 1.1][i]
     }));
+    toys.forEach((t) => { t.m = L.boxMargins(t.size, box); t.hu = Math.min(1 - t.m.u, Math.max(t.m.u, t.hu)); t.u = t.hu; });
     glitter = [];
     for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(165, 195) });
   }
@@ -41,25 +44,31 @@
     cam.y += ((af * 5) - cam.y) * Math.min(1, dt * 2.5);
 
     const swirl = Math.sign(ax || 1) * s;
+    // how hard the car is moving right now, 0..1; strong moves overpower the toys' pull back to their spots
+    const jolt = Math.min(1, Math.hypot(ax, af) / 5);
     function move(p, buoy, drag, inertia) {
-      const du = p.u - 0.5, dv = p.v - 0.5;
-      // inertia: things in the globe lag behind the car; plus a slow swirl like a shaken snow globe
-      p.vu += (-ax * inertia + (-dv) * swirl * 0.6) * dt;
-      p.vz += (-af * inertia * 0.8) * dt;
+      const du = p.u - 0.5, dv = p.v - 0.5, mass = p.mass || 1;
+      // inertia: things in the globe lag behind the car; plus a slow swirl like a shaken snow globe.
+      // Braking (af < 0) throws them toward the back wall, accelerating pulls them to the front glass.
+      p.vu += (-ax * inertia * mass + (-dv) * swirl * 0.6) * dt;
+      p.vz += (-af * inertia * mass * 2.6) * dt;
       p.vv += (du * swirl * 0.6) * dt;
       // stirred: float toward the middle; calm: sink to the floor
       const hv = p.hv !== undefined ? p.hv : 0.45;
       p.vv += (s > 0.05 ? (hv - p.v) * buoy * s : 0) * dt + (1 - s) * 0.35 * dt;
-      if (p.hu !== undefined && s > 0.05) { p.vu += (p.hu - p.u) * 1.6 * s * dt; p.vz += (p.hz - p.z) * 1.2 * s * dt; }
+      if (p.hu !== undefined && s > 0.05) { const home = s * (1 - 0.8 * jolt); p.vu += (p.hu - p.u) * 1.6 * home * dt; p.vz += (p.hz - p.z) * 1.0 * home * dt; }
       const f = Math.pow(drag, dt);
       p.vu *= f; p.vv *= f; p.vz *= f;
       p.u += p.vu * dt; p.v += p.vv * dt; p.z += p.vz * dt;
-      if (p.u < 0.08) { p.u = 0.08; p.vu = Math.abs(p.vu) * 0.5; }
-      if (p.u > 0.92) { p.u = 0.92; p.vu = -Math.abs(p.vu) * 0.5; }
-      if (p.z < 0.05) { p.z = 0.05; p.vz = Math.abs(p.vz) * 0.5; }
-      if (p.z > 0.95) { p.z = 0.95; p.vz = -Math.abs(p.vz) * 0.5; }
-      if (p.v < 0.1) { p.v = 0.1; p.vv = Math.abs(p.vv) * 0.4; }
-      if (p.v > 1.05) { p.v = 1.05; p.vv = 0; }
+      // walls: toys stop with their body (not just their center) inside the box, and bounce a little
+      const mu = p.m ? p.m.u : 0.02, mv = p.m ? p.m.v : 0.02;
+      if (p.u < mu) { p.u = mu; p.vu = Math.abs(p.vu) * 0.45; }
+      if (p.u > 1 - mu) { p.u = 1 - mu; p.vu = -Math.abs(p.vu) * 0.45; }
+      if (p.z < 0.04) { p.z = 0.04; p.vz = Math.abs(p.vz) * 0.45; }
+      if (p.z > 0.96) { p.z = 0.96; p.vz = -Math.abs(p.vz) * 0.45; }
+      if (p.v < mv) { p.v = mv; p.vv = Math.abs(p.vv) * 0.4; }
+      const floor = p.m ? 1 - mv : 1.0;
+      if (p.v > floor) { p.v = floor; p.vv = 0; }
     }
     toys.forEach((t) => {
       move(t, 2.2, 0.35, 0.06);
@@ -72,6 +81,17 @@
       t.flip += (t.face - t.flip) * Math.min(1, dt * 3);
       t.phase += dt * (0.8 + s);
     });
+    // toys bump apart instead of passing through each other
+    const aspect = (box.y1 - box.y0) / (box.x1 - box.x0);
+    for (let i = 0; i < toys.length; i++) for (let j = i + 1; j < toys.length; j++) {
+      const a = toys[i], b = toys[j];
+      const du = b.u - a.u, dv = (b.v - a.v) * aspect, dz = (b.z - a.z) * 0.9;
+      const d = Math.hypot(du, dv, dz) || 0.001, r = (a.m.u + b.m.u) * 0.75;
+      if (d < r) {
+        const push = (r - d) * 3 * dt / d;
+        a.vu -= du * push; b.vu += du * push; a.vv -= dv * push; b.vv += dv * push; a.vz -= dz * push; b.vz += dz * push;
+      }
+    }
     glitter.forEach((g) => { move(g, 3.5, 0.5, 0.16); g.tw += dt * 6; });
   }
 
@@ -82,7 +102,7 @@
     ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
   }
   function drawBox(p) {
-    const vp = { x: (box.x0 + box.x1) / 2 + cam.x, y: (box.y0 + box.y1) / 2 - 20 + cam.y };
+    const vp = { x: (box.x0 + box.x1) / 2 + cam.x, y: box.y0 + (box.y1 - box.y0) * 0.3 + cam.y };
     const P = (u, v, z) => L.project(u, v, z, box, vp, k);
     const f00 = P(0, 0, 0), f10 = P(1, 0, 0), f11 = P(1, 1, 0), f01 = P(0, 1, 0);
     const b00 = P(0, 0, 1), b10 = P(1, 0, 1), b11 = P(1, 1, 1), b01 = P(0, 1, 1);
@@ -162,11 +182,17 @@
   }
   function drawShadow(t, P, alpha) {
     const size = t.size * P(t.u, t.v, t.z).s;
-    // a soft contact shadow on the floor when the toy is low
-    if (t.v > 0.8) {
-      const f = P(t.u, 1, t.z);
-      ctx.save(); ctx.globalAlpha = alpha * (t.v - 0.8) * 2.5 * 0.12;
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
+    // every toy casts a shadow straight down on the floor: the clearest sign it's inside the box.
+    // Low toys get a small dark shadow, high ones a wide faint one.
+    {
+      const f = P(t.u, 1, t.z), h = Math.max(0, Math.min(1, t.v));
+      ctx.save(); ctx.globalAlpha = alpha * (0.12 + 0.28 * h);
+      // a soft blob: radial gradient squashed onto the floor
+      const rx = size * (0.5 - 0.18 * h), ry = rx * 0.16;
+      ctx.translate(f.x, f.y); ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, 6.283); ctx.fill();
       ctx.restore();
     }
   }
@@ -192,7 +218,7 @@
     drawGlitter(back, P, Math.min(1, stir * 2));
     const sorted = toys.slice().sort((a, b) => b.z - a.z);
     if (show > 0.01) sorted.forEach((t) => drawShadow(t, P, show));
-    if (gl3d) gl3d.draw(sorted, P, box, show, night);
+    if (gl3d) gl3d.draw(sorted, P, box, show, night, p.back);
     else if (show > 0.01) sorted.forEach((t) => drawToy(t, P, show));
     drawGlitter(front, P, Math.min(1, stir * 2));
     ctx.restore();

@@ -20,7 +20,7 @@
   // molded plastic: lighter back, deeper belly, a hard specular hot spot and a soft rim
   const FS = [
     'precision mediump float;',
-    'uniform vec3 uCol; uniform vec3 uDark; uniform float uAlpha; uniform float uNight;',
+    'uniform vec3 uCol; uniform vec3 uDark; uniform float uAlpha; uniform float uNight; uniform vec3 uFogCol; uniform float uFog;',
     'varying vec3 vN; varying float vOcc; varying float vEye;',
     'void main() {',
     '  vec3 n = normalize(vN);',
@@ -34,6 +34,7 @@
     '  vec3 col = base * (0.72 + 0.45 * lam) * (0.82 + 0.18 * vOcc) + vec3(0.9) * spec + vec3(1.0) * rim * 0.18;',
     '  if (vEye > 0.5) col = vec3(0.05, 0.07, 0.09) + vec3(1.0) * spec * 1.4;',
     '  col *= mix(1.0, 0.8, uNight);',
+    '  col = mix(col, uFogCol, uFog);', // far toys fade toward the back wall, like air in a real box
     '  gl_FragColor = vec4(col, uAlpha);',
     '}'
   ].join('\n');
@@ -83,7 +84,7 @@
         count = m.count;
         const a = (n, size, off) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 32, off); };
         a('aPos', 3, 0); a('aNor', 3, 12); a('aOcc', 1, 24); a('aEye', 1, 28);
-        ['uRot', 'uCenter', 'uScale', 'uRes', 'uDepth', 'uCol', 'uDark', 'uAlpha', 'uNight'].forEach((n) => { loc[n] = gl.getUniformLocation(prog, n); });
+        ['uRot', 'uCenter', 'uScale', 'uRes', 'uDepth', 'uCol', 'uDark', 'uAlpha', 'uNight', 'uFogCol', 'uFog'].forEach((n) => { loc[n] = gl.getUniformLocation(prog, n); });
         gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.enable(gl.SCISSOR_TEST);
         return true;
@@ -94,12 +95,13 @@
     },
     clear() { if (gl) { gl.scissor(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); } },
     /** toys: scene state; P: box projection; box: front opening (only the inside of the box is drawn) */
-    draw(toys, P, box, alpha, night) {
+    draw(toys, P, box, alpha, night, fogHex) {
       if (!gl) return;
       gl.viewport(0, 0, W, H);
       gl.scissor(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       if (alpha <= 0.01) return;
       gl.scissor(box.x0, H - box.y1, box.x1 - box.x0, box.y1 - box.y0);
+      gl.uniform3fv(loc.uFogCol, hex(fogHex || '#1f5d5e'));
       gl.uniform2f(loc.uRes, W, H); gl.uniform1f(loc.uAlpha, alpha); gl.uniform1f(loc.uNight, night ? 1 : 0);
       toys.forEach((t) => {
         const p = P(t.u, t.v, t.z);
@@ -108,6 +110,7 @@
         gl.uniform2f(loc.uCenter, p.x, p.y);
         gl.uniform1f(loc.uScale, t.size * p.s);
         gl.uniform1f(loc.uDepth, 0.1 + t.z * 0.8);
+        gl.uniform1f(loc.uFog, t.z * 0.45);
         gl.uniform3fv(loc.uCol, hex(t.col.c)); gl.uniform3fv(loc.uDark, hex(t.col.d));
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
       });

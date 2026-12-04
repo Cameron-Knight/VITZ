@@ -71,7 +71,16 @@
     return { x: vp.x + (fx - vp.x) * s, y: vp.y + (fy - vp.y) * s, s };
   }
 
-  const api = { levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
+  /**
+   * How far (in 0..1 box units) a toy's center must stay from the walls so no part of it pokes through.
+   * The dolphin model is 1 long and 0.654 tall; size and box shrink together with depth, so this holds at any z.
+   */
+  function boxMargins(sizePx, box) {
+    const u = (sizePx * 0.5) / (box.x1 - box.x0), v = (sizePx * 0.327) / (box.y1 - box.y0);
+    return { u: Math.min(0.45, u), v: Math.min(0.45, v) };
+  }
+
+  const api = { boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VitzLogic = api;
 })(this);

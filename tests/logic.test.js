@@ -116,3 +116,18 @@ test('project keeps the box center on the vanishing point line at every depth', 
   const front = L.project(0.5, 0.5, 0, BOX, VP, 1.2), back = L.project(0.5, 0.5, 1, BOX, VP, 1.2);
   assert.equal(back.x, VP.x + (front.x - VP.x) / 2.2);
 });
+
+test('boxMargins keeps a dolphin half the box width from poking through the side walls', () => {
+  const m = L.boxMargins(500, { x0: 0, y0: 0, x1: 1000, y1: 250 });
+  assert.equal(m.u, 0.25);
+});
+
+test('boxMargins keeps the dolphin body off the floor and ceiling by its half height', () => {
+  const m = L.boxMargins(300, { x0: 0, y0: 0, x1: 1000, y1: 300 });
+  assert.ok(Math.abs(m.v - 0.327 * 300 / 300) < 1e-9);
+});
+
+test('boxMargins never closes the box completely, even for a huge toy', () => {
+  const m = L.boxMargins(5000, { x0: 0, y0: 0, x1: 1000, y1: 250 });
+  assert.ok(m.u < 0.5 && m.v < 0.5);
+});
