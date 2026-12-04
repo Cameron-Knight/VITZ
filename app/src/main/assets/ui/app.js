@@ -290,7 +290,7 @@
     const t = (k) => (st.tiles[k] ? st.tiles[k].label.toUpperCase() : 'NOT SET');
     const access = N ? (N.hasMediaAccess() ? 'ON' : 'TAP TO ALLOW') : 'PREVIEW';
     const rows = [
-      ['theme', 'THEME', st.theme === 'DOLPHIN' ? 'DOLPHIN' : 'GREEN LCD'],
+      ['theme', 'THEME', st.theme === 'DOLPHIN' ? 'DOLPHIN' : 'LCD'],
       ['night', 'NIGHT MODE', st.night],
       ['viz', 'ANALYZER STYLE', st.vizMode],
       ['tile:bt', 'BT AUDIO APP', t('bt')],

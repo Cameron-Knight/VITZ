@@ -4,14 +4,14 @@
   const L = root.VitzLogic;
 
   const PAL = {
-    // matched to the green LCD: same backlight green, the box a few shades lighter so it reads as a recess
-    day: { facade: '#9fcf6a', back: '#c6e69f', floor: '#a9d47a', ceil: '#bbe08f', left: '#b1d983', right: '#b7dd89', lip: '#cdeaa8', edge: 'rgba(29,48,8,0.16)', shade: '29,48,8', seam: '#1d3008' },
-    night: { facade: '#1f3a12', back: '#2f5521', floor: '#264a1a', ceil: '#2b4f1e', left: '#284c1c', right: '#2c501f', lip: '#36612a', edge: 'rgba(168,240,122,0.14)', shade: '0,0,0', seam: '#a8f07a' }
+    // matched to the dark teal display: same backlight, the box a few shades lighter so it reads as a recess
+    day: { facade: '#0f3d3e', back: '#1f5d5e', floor: '#164d4e', ceil: '#1a5455', left: '#175051', right: '#1b5657', lip: '#246667', edge: 'rgba(127,240,224,0.16)', shade: '0,0,0', seam: '#7ff0e0' },
+    night: { facade: '#082829', back: '#134142', floor: '#0e3637', ceil: '#103b3c', left: '#0f3839', right: '#113d3e', lip: '#184949', edge: 'rgba(94,216,201,0.13)', shade: '0,0,0', seam: '#5ed8c9' }
   };
-  // green-family plastic toys so they sit with the LCD instead of fighting it
+  // aqua, teal and white plastic toys so they sit with the teal display
   const TOYS = [
-    { c: '#c2f29a', d: '#7fc455' }, { c: '#aef0d6', d: '#62c39d' }, { c: '#fbfff4', d: '#c3d9b4' },
-    { c: '#e6f7a4', d: '#b0cf63' }, { c: '#93deb8', d: '#4fae80' }, { c: '#d6f5c4', d: '#8fc777' }
+    { c: '#a4f4e8', d: '#4fc2b2' }, { c: '#f4fffd', d: '#a9d8d2' }, { c: '#72d9d3', d: '#2f9c98' },
+    { c: '#c2f6ee', d: '#72c9bd' }, { c: '#5ccac6', d: '#25817f' }, { c: '#dafcf7', d: '#86d1c8' }
   ];
 
   let cv, ctx, W, H, box, k = 1.25, night = false, running = false, raf = 0;
@@ -27,7 +27,7 @@
       a: 0, va: 0, size: rnd(250, 300) * scale, flip: i % 2 ? 1 : -1, face: i % 2 ? 1 : -1, col: t, phase: rnd(0, 6.28)
     }));
     glitter = [];
-    for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(60, 170) });
+    for (let i = 0; i < 140; i++) glitter.push({ u: rnd(0.02, 0.98), v: rnd(0.96, 1), z: rnd(0, 1), vu: 0, vv: 0, vz: 0, r: rnd(1.2, 3.2), tw: rnd(0, 6.28), hue: rnd(165, 195) });
   }
 
   /* ---------- physics ---------- */
@@ -166,7 +166,7 @@
     if (t.v > 0.8) {
       const f = P(t.u, 1, t.z);
       ctx.save(); ctx.globalAlpha = alpha * (t.v - 0.8) * 2.5 * 0.12;
-      ctx.fillStyle = night ? '#000' : '#1d3008'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(f.x, f.y, size * 0.4, size * 0.05, 0, 0, 6.283); ctx.fill();
       ctx.restore();
     }
   }
@@ -175,7 +175,7 @@
       const p = P(g.u, g.v, g.z);
       const tw = 0.55 + 0.45 * Math.sin(g.tw);
       ctx.globalAlpha = alpha * tw;
-      ctx.fillStyle = night ? 'hsl(' + g.hue + ',80%,80%)' : (g.hue > 150 ? '#ffffff' : 'hsl(' + g.hue + ',55%,32%)');
+      ctx.fillStyle = g.hue > 188 ? '#ffffff' : 'hsl(' + g.hue + ',75%,' + (night ? 70 : 78) + '%)';
       const r = g.r * p.s * 1.6;
       ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r * 0.6, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.6, p.y); ctx.closePath(); ctx.fill();
     });

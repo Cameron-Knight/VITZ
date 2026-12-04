@@ -26,7 +26,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         hideBars()
         web = WebView(this)
-        web.setBackgroundColor(Color.rgb(31, 58, 18))
+        web.setBackgroundColor(Color.rgb(8, 40, 41))
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false

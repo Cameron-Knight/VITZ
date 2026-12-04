@@ -15,8 +15,8 @@ The design is a green backlit LCD set in Press Start 2P, with scrolling tickers,
 | Setup | Night mode (auto/on/off), analyzer style, which app opens for BT Audio / AUX / Phone, track info access, stock settings |
 
 **Themes** (Setup → Theme):
-- **Green LCD:** the original backlit LCD look.
-- **Dolphin:** a double-DIN layout on the same green LCD. The controls fill the top half. The bottom half is an empty box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and glossy plastic toy dolphins (real 3D, drawn with WebGL) swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS; location permission is only requested in that case. If the WebView can't do WebGL, the dolphins are drawn in 2D instead.
+- **LCD:** the backlit LCD look, in dark teal.
+- **Dolphin:** a double-DIN layout on the same dark teal display. The controls fill the top half. The bottom half is an empty box drawn in 3D perspective, like a forced-perspective billboard. When the car turns, brakes or accelerates, glitter and glossy plastic toy dolphins (real 3D, drawn with WebGL) swirl up inside it like a shaken snow globe. They slosh against the turn, then sink and fade over several seconds, leaving the box empty again. Tap the box to shake it by hand. Motion comes from the unit's G-sensor if it has one, otherwise from GPS; location permission is only requested in that case. If the WebView can't do WebGL, the dolphins are drawn in 2D instead.
 
 On start, the launcher shows the Vitz LCD boot image with a loading bar.
 
