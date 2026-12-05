@@ -26,6 +26,12 @@ jobs:
           mkdir -p app/src/main/assets/ui/fonts
           curl -fsSL -o app/src/main/assets/ui/fonts/PressStart2P-Regular.ttf https://github.com/google/fonts/raw/main/ofl/pressstart2p/PressStart2P-Regular.ttf
           curl -fsSL -o app/src/main/assets/ui/fonts/DotGothic16-Regular.ttf https://github.com/google/fonts/raw/main/ofl/dotgothic16/DotGothic16-Regular.ttf
+      - name: Use the fixed signing key, so each build installs as an update
+        env:
+          KEY: ${{ secrets.VITZ_KEYSTORE }}
+        run: |
+          if [ -n "$KEY" ]; then mkdir -p ~/.android && echo "$KEY" | base64 -d > ~/.android/debug.keystore && echo "signing with the fixed key";
+          else echo "::warning::VITZ_KEYSTORE secret is not set: this APK has a one-off key and won't install over an earlier build"; fi
       - name: Test Kotlin (spectrum math, diagnostics log)
         run: gradle testDebugUnitTest --no-daemon
       - name: Build
