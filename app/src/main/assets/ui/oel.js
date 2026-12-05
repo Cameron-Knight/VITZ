@@ -420,9 +420,10 @@
       box(50, 101, 268, 18, TEAL);
       c.save(); c.beginPath(); c.rect(52, 102, 264, 16); c.clip();
       const title = now().text;
-      c.font = FONT_J; const tw = c.measureText(title).width + 60;
-      const off = tw > 264 ? (t * 30) % tw : 0;
-      text(title, 54 - off, 102, TEAL, FONT_J); if (tw > 264) text(title, 54 - off + tw, 102, TEAL, FONT_J);
+      // always scrolls, like the deck's ticker: short titles loop with a gap the width of the box
+      c.font = FONT_J; const tw = Math.max(c.measureText(title).width + 60, 264);
+      const off = (t * 30) % tw;
+      text(title, 54 - off, 102, TEAL, FONT_J); text(title, 54 - off + tw, 102, TEAL, FONT_J);
       c.restore();
       // lower band: spectrum, tags, clock, volume
       const lv = levels();

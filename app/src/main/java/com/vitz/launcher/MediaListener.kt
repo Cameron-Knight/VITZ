@@ -2,7 +2,10 @@ package com.vitz.launcher
 
 import android.content.ComponentName
 import android.app.Notification
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.media.session.MediaSession
 import android.service.notification.StatusBarNotification
@@ -46,6 +49,36 @@ object MediaHub {
             }
         }
         main.post(tick)
+        listenForTrackBroadcasts(ctx.applicationContext)
+    }
+
+    /** Some players and the unit's Bluetooth (AVRCP) stack announce the song by broadcast instead of a session. */
+    private const val AVRCP_TRACK = "android.bluetooth.avrcp-controller.profile.action.TRACK_EVENT"
+    private const val AVRCP_META = "android.bluetooth.avrcp-controller.profile.extra.METADATA"
+    private fun listenForTrackBroadcasts(ctx: Context) {
+        val f = IntentFilter()
+        listOf(AVRCP_TRACK, "com.android.music.metachanged", "com.android.music.playstatechanged",
+            "com.htc.music.metachanged", "com.sec.android.app.music.metachanged", "fm.last.android.metachanged")
+            .forEach { f.addAction(it) }
+        try {
+            ctx.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    var title = ""; var artist = ""
+                    if (i.action == AVRCP_TRACK) {
+                        val md = try { i.getParcelableExtra<MediaMetadata>(AVRCP_META) } catch (e: Exception) { null }
+                        title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                        artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+                    } else {
+                        title = i.getStringExtra("track") ?: ""
+                        artist = i.getStringExtra("artist") ?: ""
+                    }
+                    if (title.isBlank()) return
+                    note = Note("", title.trim(), artist.trim())
+                    Diag.set("media_broadcast", i.action ?: "")
+                    push()
+                }
+            }, f)
+        } catch (e: Exception) { Diag.log("track_broadcasts_failed", "error" to e.message) }
     }
 
     private fun musicActive(): Boolean =

@@ -33,4 +33,9 @@ class NoteRulesTest {
         assertFalse(NoteRules.isPlayer("com.android.systemui", null, false))
         assertFalse(NoteRules.isPlayer("com.vitz.launcher", "transport", true))
     }
+
+    @Test fun trackBroadcastWithNoSenderFillsInForWhateverIsPlaying() {
+        val r = NoteRules.merge("", "", "com.syu.bt", Note("", "Midnight Pretenders", "Tomoko Aran"))
+        assertEquals(Triple("Midnight Pretenders", "Tomoko Aran", "com.syu.bt"), r)
+    }
 }

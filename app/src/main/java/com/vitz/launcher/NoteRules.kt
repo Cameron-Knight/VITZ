@@ -12,7 +12,8 @@ object NoteRules {
     /** The session's own title wins; a notification from the same app (or any player, when there's no session) fills the gaps. */
     fun merge(title: String, artist: String, source: String, note: Note?): Triple<String, String, String> {
         if (title.isNotEmpty() || note == null) return Triple(title, artist, source)
-        if (source.isNotEmpty() && note.pkg != source) return Triple(title, artist, source)
+        // a note with no app (from a track broadcast) applies to whatever is playing
+        if (source.isNotEmpty() && note.pkg.isNotEmpty() && note.pkg != source) return Triple(title, artist, source)
         return Triple(note.title, note.text, source.ifEmpty { note.pkg })
     }
 }
