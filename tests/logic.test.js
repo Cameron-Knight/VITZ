@@ -228,3 +228,43 @@ test('pageOf returns one page of items and the page count', () => {
 test('pageOf clamps a page past the end to the last page', () => {
   assert.equal(L.pageOf([1, 2, 3], 9, 2).page, 1);
 });
+
+// ---- now playing: which source to show and what scrolls ----
+const TILES = { bt: { pkg: 'com.unit.btmusic' }, aux: { pkg: 'com.unit.aux' }, phone: { pkg: 'com.unit.btphone' } };
+const media = (o) => Object.assign({ title: '', artist: '', source: '', playing: false, active: false }, o);
+
+test('nowPlaying: a phone streaming over BT with track info shows BT AUDIO and the song', () => {
+  const n = L.nowPlaying(media({ source: 'com.unit.btmusic', title: 'Plastic Love', artist: 'Mariya Takeuchi', playing: true }), TILES, '', []);
+  assert.equal(n.kind, 'bt'); assert.equal(n.src, 'BT AUDIO'); assert.equal(n.text, 'Plastic Love  /  Mariya Takeuchi');
+});
+
+test('nowPlaying: the system Bluetooth session counts as BT AUDIO even when the tile is another app', () => {
+  const n = L.nowPlaying(media({ source: 'com.android.bluetooth', title: 'Ride on Time', playing: true }), TILES, '', []);
+  assert.equal(n.src, 'BT AUDIO');
+});
+
+test('nowPlaying: music playing with no session falls back to the last source picked, not NO SOURCE', () => {
+  const n = L.nowPlaying(media({ active: true }), TILES, '', []);
+  assert.equal(n.src, 'BT AUDIO'); assert.equal(n.text, 'BT AUDIO  /  NOW PLAYING');
+});
+
+test('nowPlaying: a file player app shows its own name and the file title', () => {
+  const apps = [{ label: 'Music', pkg: 'com.unit.music' }];
+  const n = L.nowPlaying(media({ source: 'com.unit.music', title: 'track01', playing: true }), TILES, '', apps);
+  assert.equal(n.src, 'MUSIC'); assert.equal(n.text, 'track01');
+});
+
+test('nowPlaying: AUX picked shows an AUX message, since the jack has no track info', () => {
+  const n = L.nowPlaying(media({ source: 'com.unit.btmusic', title: 'old paused song' }), TILES, 'aux', []);
+  assert.equal(n.kind, 'aux'); assert.equal(n.src, 'AUX'); assert.match(n.text, /AUX IN CONNECTED/);
+});
+
+test('nowPlaying: phone music starting again takes over from AUX', () => {
+  const n = L.nowPlaying(media({ source: 'com.unit.btmusic', title: 'Song', playing: true }), TILES, 'aux', []);
+  assert.equal(n.kind, 'bt');
+});
+
+test('nowPlaying: nothing at all says so and tells you what to do', () => {
+  const n = L.nowPlaying(media({}), TILES, '', []);
+  assert.equal(n.src, 'NO SOURCE'); assert.match(n.text, /NO TRACK/);
+});

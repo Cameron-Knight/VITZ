@@ -104,7 +104,7 @@
     spec: new Array(24).fill(0), specAt: 0, beat: { avg: 0, cool: 0, beat: false }, pulse: 0, level: 0,
     bgv: store.get('bgv', 'VITZ'), tiles: store.get('tiles', {}), returnAfter: store.get('returnAfter', true),
     night: store.get('night', 'AUTO'), apps: [], appPage: 0, picking: null, pressed: null,
-    eq: store.get('eq', null), vol: [0, 15], toast: '', toastAt: 0, wipe: 0
+    eq: store.get('eq', null), lastSrc: store.get('lastSrc', ''), vol: [0, 15], toast: '', toastAt: 0, wipe: 0
   };
   const BGVS = ['VITZ', 'JETS', 'DOLPHIN', 'TUNNEL', 'VU', 'SPECTRUM'];
   const PRESETS = {
@@ -117,7 +117,12 @@
   const isNight = () => L.isNightAt(st.night, new Date().getHours());
 
   /* ---------- bridge ---------- */
-  window.onMedia = (m) => { st.media = m; st.mediaAt = Date.now(); };
+  window.onMedia = (m) => {
+    st.media = m; st.mediaAt = Date.now();
+    // a phone or player that starts playing becomes the remembered source, which also ends AUX mode
+    const n = L.nowPlaying(m, st.tiles, '', st.apps);
+    if (m.playing && (n.kind === 'bt' || n.kind === 'phone') && st.lastSrc !== n.kind) { st.lastSrc = n.kind; store.set('lastSrc', n.kind); }
+  };
   window.onSpectrum = (a) => { st.spec = a; st.specAt = Date.now(); };
   window.onMotion = () => {};
   function loadApps() {
@@ -135,11 +140,9 @@
   }
   function applyEq() { store.set('eq', st.eq); if (N) N.setEq(JSON.stringify(st.eq.map(L.levelToDb))); }
   const presetName = () => L.presetName(st.eq, PRESETS);
-  function sourceName() {
-    const s = st.media.source; if (!s) return 'NO SOURCE';
-    for (const k of ['bt', 'aux', 'phone']) if (st.tiles[k] && st.tiles[k].pkg === s) return { bt: 'BT AUDIO', aux: 'AUX', phone: 'PHONE' }[k];
-    const a = st.apps.find((x) => x.pkg === s); return (a ? a.label : s.split('.').pop()).toUpperCase().slice(0, 10);
-  }
+  const now = () => L.nowPlaying(st.media, st.tiles, st.lastSrc, st.apps);
+  const sourceName = () => now().src;
+  const isPlaying = () => !!(st.media.playing || st.media.active);
 
   /* ---------- scenes (background visuals in the top window, 320x100) ---------- */
   const WIN = { x: 0, y: 0, w: 320, h: 100 };
@@ -333,7 +336,7 @@
 
   function levels() {
     if (Date.now() - st.specAt < 500) return st.spec;
-    const t = performance.now() / 1000, out = [], amp = st.media.playing ? 7 : 2;
+    const t = performance.now() / 1000, out = [], amp = isPlaying() ? 7 : 2;
     for (let i = 0; i < 24; i++) out.push(1 + Math.abs(Math.sin(t * 2 + i * 0.45) * Math.cos(t * 0.7 + i * 0.2)) * amp);
     return out;
   }
@@ -390,7 +393,7 @@
       return keyRow([
         { id: 'src', label: 'SRC', aria: 'Choose source', go: () => go('source') },
         { id: 'prev', icon: 'prev', aria: 'Previous track', go: () => media('prev') },
-        { id: 'play', icon: st.media.playing ? 'pause' : 'play', aria: 'Play or pause', go: () => media('toggle') },
+        { id: 'play', icon: isPlaying() ? 'pause' : 'play', aria: 'Play or pause', go: () => media('toggle') },
         { id: 'next', icon: 'next', aria: 'Next track', go: () => media('next') },
         { id: 'bgv', label: 'BGV', aria: 'Change background visual', go: () => { st.bgv = L.nextOf(BGVS, st.bgv); store.set('bgv', st.bgv); st.wipe = 1; toast('BGV ' + st.bgv); } },
         { id: 'eq', label: 'EQ', aria: 'Equalizer', go: () => go('eq') },
@@ -407,14 +410,16 @@
       c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillRect(0, 0, 142, 24); c.fillRect(224, 0, 96, 22);
       logo(src.length > 8 ? src.slice(0, 8) : src, 6, 4, TEAL, 16);
       const m = st.media, pos = m.position + (m.playing ? Date.now() - st.mediaAt : 0), s = Math.max(0, Math.floor(pos / 1000));
-      seg(String(Math.min(99, Math.floor(s / 60))).padStart(2, '0'), 230, 3, 14, TEAL); text('min', 254, 10, TEAL);
-      seg(String(s % 60).padStart(2, '0'), 282, 3, 14, TEAL); text('s', 306, 10, TEAL);
-      if (!m.playing && !m.title) chip('DEMO', 280, 86, ORANGE, true);
+      if (now().kind !== 'aux') { // the AUX jack has no play time to show
+        seg(String(Math.min(99, Math.floor(s / 60))).padStart(2, '0'), 230, 3, 14, TEAL); text('min', 254, 10, TEAL);
+        seg(String(s % 60).padStart(2, '0'), 282, 3, 14, TEAL); text('s', 306, 10, TEAL);
+      }
+      if (now().kind === 'none') chip('DEMO', 280, 86, ORANGE, true);
       // title band
       chip('TITLE', 2, 105, TEAL, true);
       box(50, 101, 268, 18, TEAL);
       c.save(); c.beginPath(); c.rect(52, 102, 264, 16); c.clip();
-      const title = m.title ? (m.title + (m.artist ? '  /  ' + m.artist : '')) : 'NO TRACK  /  PLAY MUSIC FROM YOUR PHONE OR IPOD';
+      const title = now().text;
       c.font = FONT_J; const tw = c.measureText(title).width + 60;
       const off = tw > 264 ? (t * 30) % tw : 0;
       text(title, 54 - off, 102, TEAL, FONT_J); if (tw > 264) text(title, 54 - off + tw, 102, TEAL, FONT_J);
@@ -434,7 +439,7 @@
 
   SCREENS.source = {
     keys() {
-      const tile = (id, x, label) => ({ id, x, y: 30, w: 100, h: 110, plain: true, aria: 'Open ' + label, go: () => launch(st.tiles[id], id !== 'phone') });
+      const tile = (id, x, label) => ({ id, x, y: 30, w: 100, h: 110, plain: true, aria: 'Open ' + label, go: () => { if (st.tiles[id]) { st.lastSrc = id; store.set('lastSrc', id); } launch(st.tiles[id], id !== 'phone'); } });
       return [tile('bt', 6, 'Bluetooth audio'), tile('aux', 110, 'AUX'), tile('phone', 214, 'Phone')].concat(keyRow([BACK]));
     },
     draw(t) {
@@ -642,7 +647,7 @@
     if (st.toast && Date.now() - st.toastAt < 1500) { c.font = FONT_S; const w = c.measureText(st.toast).width + 12; box(160 - w / 2, 84, w, 13, TEAL, true); text(st.toast, 160, 87, '#000', FONT_S, 'center'); }
     present();
     // the play key's icon follows the player; rebuild keys only when their labels change
-    const sig = st.screen + (st.media.playing ? 1 : 0) + st.appPage + (st.picking || '');
+    const sig = st.screen + (isPlaying() ? 1 : 0) + st.appPage + (st.picking || '');
     if (sig !== lastKeys) { lastKeys = sig; refreshKeys(); }
   }
 

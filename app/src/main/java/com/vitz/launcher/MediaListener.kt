@@ -1,7 +1,11 @@
 package com.vitz.launcher
 
 import android.content.ComponentName
+import android.app.Notification
 import android.content.Context
+import android.media.AudioManager
+import android.media.session.MediaSession
+import android.service.notification.StatusBarNotification
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -14,7 +18,12 @@ import org.json.JSONObject
 
 /** Exists only so Android lets the launcher read now-playing info from other apps. */
 class MediaListener : NotificationListenerService() {
-    override fun onListenerConnected() { MediaHub.attach(this) }
+    override fun onListenerConnected() {
+        MediaHub.attach(this)
+        try { activeNotifications?.forEach { MediaHub.onNote(this, it) } } catch (e: Exception) {}
+    }
+    override fun onNotificationPosted(sbn: StatusBarNotification) = MediaHub.onNote(this, sbn)
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = MediaHub.onNoteRemoved(sbn.packageName)
 }
 
 object MediaHub {
@@ -22,6 +31,42 @@ object MediaHub {
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
     private var attached = false
+    private var app: Context? = null
+    private var note: Note? = null
+    private var wasActive = false
+
+    /** Watches whether Android is playing music at all, so the deck knows even when no player shares a session. */
+    fun init(ctx: Context) {
+        app = ctx.applicationContext
+        val tick = object : Runnable {
+            override fun run() {
+                val now = musicActive()
+                if (now != wasActive) { wasActive = now; Diag.set("music_active", if (now) "YES" else "NO"); push() }
+                main.postDelayed(this, 2000)
+            }
+        }
+        main.post(tick)
+    }
+
+    private fun musicActive(): Boolean =
+        try { app?.getSystemService(AudioManager::class.java)?.isMusicActive == true } catch (e: Exception) { false }
+
+    /** Players without a listed session often still post a media notification: use its session, or at least its text. */
+    fun onNote(ctx: Context, sbn: StatusBarNotification) {
+        val n = sbn.notification ?: return
+        val token = try { n.extras?.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION) } catch (e: Exception) { null }
+        if (!NoteRules.isPlayer(sbn.packageName, n.category, token != null)) return
+        if (token != null && controller?.playbackState?.state != PlaybackState.STATE_PLAYING && controller?.sessionToken != token) {
+            try { use(MediaController(ctx, token), "notification") } catch (e: Exception) {}
+        }
+        val title = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
+        if (title.isEmpty()) return
+        note = Note(sbn.packageName, title, n.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: "")
+        Diag.set("media_notification", sbn.packageName)
+        push()
+    }
+
+    fun onNoteRemoved(pkg: String) { if (note?.pkg == pkg) { note = null; push() } }
 
     private val cb = object : MediaController.Callback() {
         override fun onMetadataChanged(m: MediaMetadata?) = push()
@@ -47,11 +92,16 @@ object MediaHub {
 
     private fun pick(list: List<MediaController>?) {
         val c = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        if (c == null && controller != null && list.isNullOrEmpty()) { push(); return } // keep a session found via a notification
+        use(c, "sessions:" + (list?.size ?: 0))
+    }
+
+    private fun use(c: MediaController?, via: String) {
         if (c?.sessionToken == controller?.sessionToken) { push(); return }
         controller?.unregisterCallback(cb)
         controller = c
         Diag.set("media_source", c?.packageName ?: "NONE")
-        Diag.log("media_source_changed", "source" to (c?.packageName ?: "none"), "sessions" to (list?.size ?: 0))
+        Diag.log("media_source_changed", "source" to (c?.packageName ?: "none"), "via" to via)
         c?.registerCallback(cb, main)
         push()
     }
@@ -60,14 +110,17 @@ object MediaHub {
         val c = controller
         val m = c?.metadata
         val s = c?.playbackState
+        val (title, artist, source) = NoteRules.merge(
+            m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "", m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "", c?.packageName ?: "", note)
         val o = JSONObject()
-            .put("title", m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "")
-            .put("artist", m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+            .put("title", title)
+            .put("artist", artist)
             .put("album", m?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "")
             .put("duration", m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L)
             .put("position", livePosition(s))
             .put("playing", s?.state == PlaybackState.STATE_PLAYING)
-            .put("source", c?.packageName ?: "")
+            .put("source", source)
+            .put("active", musicActive())
         Diag.set("media_has_title", if (o.getString("title").isEmpty()) "NO" else "YES")
         onChange?.invoke(o.toString())
     }

@@ -135,7 +135,29 @@
     return { items: items.slice(p * per, p * per + per), pages, page: p };
   }
 
-  const api = { spinFrame, segments, clock12, oelQuantize, beatStep, nextOf, pageOf, applyMotionPrefs, smoothMotion, boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
+  /** What the deck shows as the source and the scrolling line.
+      m: media from the bridge (active = Android says music is playing even without a session),
+      tiles: the BT/AUX/Phone apps, last: the source the driver last picked ('bt'|'aux'|'phone'|''). */
+  const SRC_NAME = { bt: 'BT AUDIO', aux: 'AUX', phone: 'PHONE' };
+  function nowPlaying(m, tiles, last, apps) {
+    let kind = '', src = '';
+    for (const k of ['bt', 'aux', 'phone']) if (m.source && tiles[k] && tiles[k].pkg === m.source) kind = k;
+    if (!kind && m.source && /bluetooth|\.bt|btmusic|a2dp|avrcp/i.test(m.source)) kind = 'bt';
+    // AUX has no session to read, so it wins whenever it was picked and nothing else is actively playing
+    if (last === 'aux' && !m.playing) kind = 'aux';
+    if (!kind && m.source) {
+      const a = (apps || []).find((x) => x.pkg === m.source);
+      kind = 'app'; src = (a ? a.label : m.source.split('.').pop()).toUpperCase().slice(0, 10);
+    }
+    if (!kind && m.active) kind = last || 'bt';
+    if (!kind) return { kind: 'none', src: 'NO SOURCE', text: 'NO TRACK  /  PLAY MUSIC FROM YOUR PHONE OR TAP SRC' };
+    src = src || SRC_NAME[kind];
+    if (kind === 'aux') return { kind, src, text: 'AUX IN CONNECTED  /  PLAYING FROM THE AUX JACK' };
+    if (m.title) return { kind, src, text: m.title + (m.artist ? '  /  ' + m.artist : '') };
+    return { kind, src, text: src + '  /  ' + (m.playing || m.active ? 'NOW PLAYING' : 'PAUSED') };
+  }
+
+  const api = { nowPlaying, spinFrame, segments, clock12, oelQuantize, beatStep, nextOf, pageOf, applyMotionPrefs, smoothMotion, boxMargins, levelToDb, presetName, fmtTime, guessTiles, isNightAt, webviewVersion, stirStep, project };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VitzLogic = api;
 })(this);

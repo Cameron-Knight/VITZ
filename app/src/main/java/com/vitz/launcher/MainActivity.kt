@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         AudioFx.init(this)
         AudioFx.onSpectrum = { bands -> js("window.onSpectrum && onSpectrum($bands)") }
         MediaHub.onChange = { json -> js("window.onMedia && onMedia($json)") }
+        MediaHub.init(this)
         Motion.onMotion = { side, fwd -> js("window.onMotion && onMotion($side,$fwd)") }
         // backup camera: freeze the launcher's drawing while it's on, so the camera picture stays smooth
         Reverse.onChange = { on -> if (on) pauseWork() else if (resumed) resumeWork() }
